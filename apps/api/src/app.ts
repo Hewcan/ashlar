@@ -29,6 +29,7 @@ import { authRoutes } from './routes/auth.ts';
 import { boardRoutes } from './routes/boards.ts';
 import { healthRoutes } from './routes/health.ts';
 import { identityRoutes } from './routes/identity.ts';
+import { mcpRoutes } from './routes/mcp.ts';
 import { taskRoutes } from './routes/tasks.ts';
 
 export type App = FastifyInstance<
@@ -106,6 +107,7 @@ export async function buildApp(deps: AppDeps, surface: Surface): Promise<App> {
   } else {
     registerKeyAuth(app, deps);
     await app.register((api) => coreRoutes(api, deps), { prefix: '/api/v1' });
+    await app.register(mcpRoutes);
     app.get('/openapi.json', { schema: { hide: true } }, () => app.swagger());
   }
   return app;

@@ -58,6 +58,8 @@ export function registerKeyAuth(app: App, { db }: AppDeps): void {
     const principal = token ? await authenticateKey(db, token, request.ip) : undefined;
     if (!principal) throw unauthorized();
     request.principal = principal;
+    // MCP calls end up as REST requests, which are the ones that count.
+    if (request.url.startsWith('/mcp')) return;
     const limit = await limiter(request);
     if (!limit.isAllowed && limit.isExceeded) {
       throw new AppError(429, 'rate_limited', `Limit: ${REQUESTS_PER_KEY} requests per minute`);

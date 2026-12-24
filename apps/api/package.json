@@ -13,6 +13,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@ashlar/mcp": "^0.1.0",
     "@ashlar/shared": "^0.1.0",
     "@fastify/cookie": "^11.1.6",
     "@fastify/helmet": "^13.2.1",
@@ -32,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/luxon": "^3.7.6",
     "@types/pg": "^8.23.1",
     "drizzle-kit": "^0.31.11"
