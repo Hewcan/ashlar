@@ -36,7 +36,16 @@ test('edits a task from its shareable link', async ({ page, board }) => {
 
 test('never scrolls the page sideways on a small phone', async ({ page, board }) => {
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const path of ['/', `/b/${board}`, `/b/${board}/ajustes`]) {
+  for (const path of [
+    '/',
+    `/b/${board}`,
+    `/b/${board}/ajustes`,
+    `/b/${board}/lista`,
+    `/b/${board}/backlog`,
+    `/b/${board}/sprint`,
+    `/b/${board}/webhooks`,
+    '/ajustes',
+  ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const overflow = await page.evaluate(
