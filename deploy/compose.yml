@@ -1,0 +1,93 @@
+name: ashlar
+
+x-app: &app
+  image: ashlar:${ASHLAR_TAG:-latest}
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: '3' }
+  environment: &env
+    DATABASE_URL: postgres://ashlar:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@db:5432/ashlar
+    APP_SECRET: ${APP_SECRET:?Set APP_SECRET}
+    ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+    PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
+    TRUST_PROXY: ${TRUST_PROXY:-}
+    LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ashlar
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: ashlar
+    command: ['postgres', '-c', 'shared_buffers=128MB', '-c', 'max_connections=40']
+    volumes: ['db:/var/lib/postgresql']
+    networks: [internal]
+    mem_limit: 768m
+    logging: *logging
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'ashlar', '-h', '127.0.0.1']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  migrate:
+    <<: *app
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    restart: 'no'
+    command: ['node', 'dist/migrate.js']
+    networks: [internal]
+    mem_limit: 256m
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *app
+    ports:
+      - '127.0.0.1:${WEB_PUBLISHED_PORT:-3000}:3000'
+      - '${AGENT_BIND_IP:?Set AGENT_BIND_IP to the private IP of this VM}:${AGENT_PUBLISHED_PORT:-3001}:3001'
+    networks:
+      internal:
+      shared: { aliases: [ashlar-api] }
+    mem_limit: 512m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health/ready']
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: ['node', 'dist/worker.js']
+    networks: [internal, shared]
+    mem_limit: 384m
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ['CMD', 'node', 'dist/worker-healthcheck.js']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+networks:
+  internal:
+    internal: true
+  shared:
+    external: true
+    name: ${SHARED_NETWORK:?Set SHARED_NETWORK to the Docker network used by n8n}
+
+volumes:
+  db:

@@ -1,0 +1,17 @@
+name: ashlar-dev
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ashlar
+      POSTGRES_PASSWORD: ashlar
+      POSTGRES_DB: ashlar
+    ports: ['127.0.0.1:54329:5432']
+    volumes: ['db:/var/lib/postgresql']
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'ashlar', '-h', '127.0.0.1']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  db:

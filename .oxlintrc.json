@@ -1,0 +1,5 @@
+{
+  "plugins": ["typescript", "react", "import", "jsx-a11y"],
+  "categories": { "correctness": "error" },
+  "ignorePatterns": ["dist", "node_modules", "apps/api/drizzle"]
+}

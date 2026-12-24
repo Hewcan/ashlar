@@ -1,0 +1,36 @@
+{
+  "name": "ashlar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "db:up": "docker compose -f deploy/compose.dev.yml up -d --wait",
+    "db:down": "docker compose -f deploy/compose.dev.yml down",
+    "db:generate": "npm run db:generate -w @ashlar/api",
+    "db:migrate": "npm run db:migrate -w @ashlar/api",
+    "dev:api": "npm run dev -w @ashlar/api",
+    "dev:worker": "npm run dev:worker -w @ashlar/api",
+    "dev:web": "npm run dev -w @ashlar/web",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "oxlint && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
+    "oxlint": "^1.99.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
