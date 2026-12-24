@@ -1,4 +1,4 @@
-import { QueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import {
   createRootRouteWithContext,
   createRoute,
@@ -12,8 +12,19 @@ import { BoardSettingsPage } from './pages/board-settings.tsx';
 import { BoardPage } from './pages/board.tsx';
 import { HomePage } from './pages/home.tsx';
 import { LoginPage } from './pages/login.tsx';
+import { SettingsPage } from './pages/settings.tsx';
+
+/** The session can end at any time: go back to the login page and remember where we were. */
+function onError(error: unknown) {
+  if (!(error instanceof ApiError) || error.problem.code !== 'unauthorized') return;
+  if (router.state.location.pathname === '/login') return;
+  queryClient.setQueryData(sessionQuery.queryKey, null);
+  void router.navigate({ to: '/login', search: { next: router.state.location.href } });
+}
 
 export const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError }),
+  mutationCache: new MutationCache({ onError }),
   defaultOptions: {
     queries: {
       staleTime: 5_000,
@@ -26,7 +37,16 @@ export const queryClient = new QueryClient({
 
 const root = createRootRouteWithContext<{ queryClient: QueryClient }>()();
 
-const login = createRoute({ getParentRoute: () => root, path: '/login', component: LoginPage });
+const login = createRoute({
+  getParentRoute: () => root,
+  path: '/login',
+  component: LoginPage,
+  // Only local paths: `//host` would leave the site.
+  validateSearch: (search: Record<string, unknown>): { next?: string } =>
+    typeof search.next === 'string' && /^\/(?![/\\])/.test(search.next)
+      ? { next: search.next }
+      : {},
+});
 
 const shell = createRoute({
   getParentRoute: () => root,
@@ -35,9 +55,9 @@ const shell = createRoute({
   // `?task=WEB-12` opens the task over whatever view is below.
   validateSearch: (search: Record<string, unknown>): { task?: string } =>
     typeof search.task === 'string' ? { task: search.task } : {},
-  beforeLoad: async ({ context }) => {
+  beforeLoad: async ({ context, location }) => {
     if (!(await context.queryClient.ensureQueryData(sessionQuery)))
-      throw redirect({ to: '/login' });
+      throw redirect({ to: '/login', search: { next: location.href } });
   },
 });
 
@@ -59,8 +79,14 @@ const boardSettings = createRoute({
   component: BoardSettingsPage,
 });
 
+const settings = createRoute({
+  getParentRoute: () => shell,
+  path: '/ajustes',
+  component: SettingsPage,
+});
+
 export const router = createRouter({
-  routeTree: root.addChildren([login, shell.addChildren([home, board, boardSettings])]),
+  routeTree: root.addChildren([login, shell.addChildren([home, settings, board, boardSettings])]),
   context: { queryClient },
   defaultPreload: 'intent',
 });

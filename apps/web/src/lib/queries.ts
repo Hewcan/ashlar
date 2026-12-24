@@ -1,6 +1,7 @@
 import type {
   Activity,
   Agent,
+  ApiKey,
   Board,
   BoardSummary,
   Comment,
@@ -64,6 +65,11 @@ export const activityQuery = (key: string) =>
     queryKey: keys.activity(key),
     queryFn: () => api<Activity[]>(`/tasks/${key}/activity`),
   });
+
+export const apiKeysQuery = queryOptions({
+  queryKey: ['api-keys'],
+  queryFn: () => api<ApiKey[]>('/api-keys'),
+});
 
 interface Request {
   path: string;

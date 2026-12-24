@@ -435,6 +435,88 @@ export async function moveTask(
   });
 }
 
+/**
+ * Assigns the task to the caller and moves it to "in progress". The row lock makes it atomic:
+ * of several agents claiming at once, one wins and the rest get a conflict.
+ */
+export async function claimTask(db: Db, principal: Principal, key: string): Promise<Task> {
+  const { actor, agentId } = principal;
+  if (actor.type !== 'user' && !agentId) {
+    throw badRequest('not_an_agent', 'This API key is not linked to an agent');
+  }
+  return db.transaction(async (tx) => {
+    const { task, board } = await lockTask(tx, principal, key);
+    const all = await boardStatuses(tx, board.id);
+    const from = all.find((status) => status.id === task.statusId)!;
+    const mine = agentId ? task.agentId === agentId : task.assignedToUser;
+    const holder = await assigneeName(tx, task);
+    if (holder && !mine) {
+      throw conflict('already_claimed', `The task is assigned to ${holder}`, { holder });
+    }
+    if (from.category === 'review' || from.category === 'done') {
+      throw conflict('not_claimable', `The task is in "${from.name}"`);
+    }
+    const to =
+      from.category === 'in_progress' ? from : all.find((s) => s.category === 'in_progress')!;
+    // Repeating a claim is harmless: the agent may not have received the first answer.
+    if (mine && to === from) return taskDetails(tx, task.id);
+
+    const patch: TaskPatch = { assignedToUser: !agentId, agentId: agentId ?? null };
+    const changes: Change[] = [];
+    if (!mine) {
+      changes.push({ field: 'assignee', from: null, to: agentId ? actor.name : USER.name });
+    }
+    if (to !== from) {
+      Object.assign(patch, statusPatch(task, to));
+      changes.push({ field: 'status', from: from.name, to: to.name });
+    }
+    const transition = to === from ? undefined : { from, to };
+    await applyChange(tx, principal, {
+      board,
+      task,
+      action: 'claimed',
+      patch,
+      changes,
+      transition,
+    });
+    return taskDetails(tx, task.id);
+  });
+}
+
+/** Gives the task back: unassigned and, if it was in progress, to the first "to do" status. */
+export async function releaseTask(db: Db, principal: Principal, key: string): Promise<Task> {
+  return db.transaction(async (tx) => {
+    const { task, board } = await lockTask(tx, principal, key);
+    const holder = await assigneeName(tx, task);
+    if (principal.actor.type !== 'user' && task.agentId !== principal.agentId) {
+      throw conflict('not_holder', 'Only its assignee can release the task', {
+        holder: holder ?? undefined,
+      });
+    }
+    const all = await boardStatuses(tx, board.id);
+    const from = all.find((status) => status.id === task.statusId)!;
+    const to = from.category === 'in_progress' ? all.find((s) => s.category === 'todo')! : from;
+    if (!holder && to === from) return taskDetails(tx, task.id);
+    const patch: TaskPatch = { assignedToUser: false, agentId: null };
+    const changes: Change[] = [];
+    if (holder) changes.push({ field: 'assignee', from: holder, to: null });
+    if (to !== from) {
+      Object.assign(patch, statusPatch(task, to));
+      changes.push({ field: 'status', from: from.name, to: to.name });
+    }
+    const transition = to === from ? undefined : { from, to };
+    await applyChange(tx, principal, {
+      board,
+      task,
+      action: 'released',
+      patch,
+      changes,
+      transition,
+    });
+    return taskDetails(tx, task.id);
+  });
+}
+
 async function rankFor(
   tx: Tx,
   board: BoardRow,

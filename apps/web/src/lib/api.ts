@@ -21,6 +21,10 @@ const MESSAGES: Record<string, string> = {
   name_taken: 'Ese nombre ya está en uso.',
   unknown_status: 'El estado ya no existe.',
   unknown_agent: 'El agente no existe.',
+  already_claimed: 'Otra persona o agente ya tiene la tarea.',
+  not_claimable: 'La tarea ya está en revisión o finalizada.',
+  key_revoked: 'La API key está revocada.',
+  no_access: 'Da acceso al menos a un tablero.',
   unknown_task: 'La tarea de referencia ya no existe.',
 };
 

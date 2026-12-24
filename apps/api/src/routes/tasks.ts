@@ -3,6 +3,7 @@ import {
   commentInputSchema,
   commentSchema,
   okSchema,
+  taskBranchSchema,
   taskCreateSchema,
   taskKeySchema,
   taskMoveSchema,
@@ -76,6 +77,7 @@ export async function taskRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.delete(
     '/tasks/:key',
     {
+      config: { audit: 'task.delete' },
       schema: {
         tags: ['tasks'],
         summary: 'Delete a task',
@@ -101,6 +103,47 @@ export async function taskRoutes(app: App, { db }: AppDeps): Promise<void> {
       },
     },
     (request) => service.moveTask(db, request.principal!, request.params.key, request.body),
+  );
+
+  app.post(
+    '/tasks/:key/claim',
+    {
+      schema: {
+        tags: ['tasks'],
+        summary: 'Claim a task',
+        description:
+          'Atomically assigns the task to the agent of the API key and moves it to "in progress". ' +
+          'Answers 409 `already_claimed` with the current `holder` if someone else has it.',
+        params: taskParams,
+        response: { 200: taskSchema },
+      },
+    },
+    (request) => service.claimTask(db, request.principal!, request.params.key),
+  );
+  app.post(
+    '/tasks/:key/release',
+    {
+      schema: {
+        tags: ['tasks'],
+        summary: 'Give back a claimed task',
+        params: taskParams,
+        response: { 200: taskSchema },
+      },
+    },
+    (request) => service.releaseTask(db, request.principal!, request.params.key),
+  );
+  app.put(
+    '/tasks/:key/branch',
+    {
+      schema: {
+        tags: ['tasks'],
+        summary: 'Record the branch, pull request and merge status',
+        params: taskParams,
+        body: taskBranchSchema,
+        response: { 200: taskSchema },
+      },
+    },
+    (request) => service.updateTask(db, request.principal!, request.params.key, request.body),
   );
 
   app.get(

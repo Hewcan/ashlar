@@ -1,6 +1,6 @@
 import type { Session } from '@ashlar/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from '@tanstack/react-router';
+import { useRouter, useSearch } from '@tanstack/react-router';
 import type { FormEvent } from 'react';
 import { Button, ErrorText, Field, Input, Logo } from '../components/ui.tsx';
 import { api, errorMessage } from '../lib/api.ts';
@@ -8,13 +8,14 @@ import { sessionQuery } from '../lib/session.ts';
 
 export function LoginPage() {
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
+  const router = useRouter();
+  const { next } = useSearch({ from: '/login' });
   const login = useMutation({
     mutationFn: (body: { username: string; password: string }) =>
       api<Session>('/auth/login', 'POST', body),
     onSuccess: async (session) => {
       queryClient.setQueryData(sessionQuery.queryKey, session);
-      await navigate({ to: '/' });
+      router.history.push(next ?? '/');
     },
   });
 

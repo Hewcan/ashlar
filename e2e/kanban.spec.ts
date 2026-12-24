@@ -1,7 +1,9 @@
 import { expect, test } from './fixtures.ts';
 
 test('drags a card to another column and keeps it after reloading', async ({ page, board }) => {
-  await page.request.post('/api/v1/tasks', { data: { board, title: 'Mover esto', status: 'Por hacer' } });
+  await page.request.post('/api/v1/tasks', {
+    data: { board, title: 'Mover esto', status: 'Por hacer' },
+  });
   await page.goto(`/b/${board}`);
   const column = (name: string) => page.getByRole('region', { name });
   await expect(column('Por hacer').getByText('Mover esto')).toBeVisible();

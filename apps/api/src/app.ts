@@ -21,10 +21,14 @@ import type { Problem } from '@ashlar/shared';
 import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
 import { AppError } from './lib/errors.ts';
-import { registerSessionAuth } from './auth.ts';
+import { registerAudit } from './audit.ts';
+import { registerKeyAuth, registerSessionAuth } from './auth.ts';
+import { registerDocs, registerOpenApi } from './openapi.ts';
+import { apiKeyRoutes } from './routes/api-keys.ts';
 import { authRoutes } from './routes/auth.ts';
 import { boardRoutes } from './routes/boards.ts';
 import { healthRoutes } from './routes/health.ts';
+import { identityRoutes } from './routes/identity.ts';
 import { taskRoutes } from './routes/tasks.ts';
 
 export type App = FastifyInstance<
@@ -76,10 +80,14 @@ export async function buildApp(deps: AppDeps, surface: Surface): Promise<App> {
     strictTransportSecurity: false,
   });
   await app.register(rateLimit, {
-    max: 600,
+    max: 1200,
     timeWindow: '1 minute',
     allowList: (request) => request.url.startsWith('/health/'),
   });
+
+  app.decorateRequest('principal', null);
+  await registerOpenApi(app, surface);
+  registerAudit(app, deps);
 
   await app.register(healthRoutes, deps);
   if (surface === 'web') {
@@ -88,17 +96,24 @@ export async function buildApp(deps: AppDeps, surface: Surface): Promise<App> {
     await app.register(
       async (api) => {
         await api.register(authRoutes, deps);
+        await api.register(apiKeyRoutes, deps);
         await api.register(coreRoutes, deps);
       },
       { prefix: '/api/v1' },
     );
+    await registerDocs(app, deps);
     await registerWeb(app, config);
+  } else {
+    registerKeyAuth(app, deps);
+    await app.register((api) => coreRoutes(api, deps), { prefix: '/api/v1' });
+    app.get('/openapi.json', { schema: { hide: true } }, () => app.swagger());
   }
   return app;
 }
 
 /** Routes shared by the web interface and API keys. */
 async function coreRoutes(app: App, deps: AppDeps): Promise<void> {
+  await app.register(identityRoutes, deps);
   await app.register(boardRoutes, deps);
   await app.register(taskRoutes, deps);
 }
@@ -160,7 +175,8 @@ async function registerWeb(app: App, config: Config): Promise<void> {
     });
     // Client-side routes fall back to index.html; unknown API paths stay a JSON 404.
     web.get('/*', { schema: { hide: true } }, (request, reply) => {
-      if (/^\/(api|health|docs|mcp|assets)(\/|$)/.test(request.url)) return reply.callNotFound();
+      if (/^\/(api|health|docs|mcp|assets|openapi\.json)(\/|$)/.test(request.url))
+        return reply.callNotFound();
       return reply.sendFile('index.html');
     });
   });

@@ -211,3 +211,57 @@ export const activity = pgTable(
   },
   (t) => [index('activity_task_idx').on(t.taskId, t.createdAt)],
 );
+
+export const accessScope = pgEnum('access_scope', ['read', 'write', 'admin']);
+
+export const apiKeys = pgTable(
+  'api_keys',
+  {
+    id: id(),
+    name: text('name').notNull(),
+    prefix: text('prefix').notNull(),
+    hash: text('hash').notNull().unique('api_keys_hash_unique'),
+    /** After a rotation with a grace period, the old key keeps working for a while. */
+    previousHash: text('previous_hash').unique('api_keys_previous_hash_unique'),
+    previousExpiresAt: at('previous_expires_at'),
+    agentId: uuid('agent_id').references(() => agents.id),
+    allBoards: accessScope('all_boards'),
+    expiresAt: at('expires_at'),
+    lastUsedAt: at('last_used_at'),
+    lastUsedIp: text('last_used_ip'),
+    revokedAt: at('revoked_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('api_keys_active_name_unique')
+      .on(ci(t.name))
+      .where(sql`${t.revokedAt} is null`),
+  ],
+);
+
+export const apiKeyBoards = pgTable(
+  'api_key_boards',
+  {
+    apiKeyId: uuid('api_key_id')
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: 'cascade' }),
+    boardId: boardId(),
+    scope: accessScope('scope').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.apiKeyId, t.boardId] })],
+);
+
+export const auditLog = pgTable(
+  'audit_log',
+  {
+    id: id(),
+    at: at('at').notNull().defaultNow(),
+    actor: jsonb('actor').$type<Actor>(),
+    ip: text('ip'),
+    action: text('action').notNull(),
+    target: text('target'),
+    fields: jsonb('fields').$type<string[]>().notNull(),
+    status: integer('status').notNull(),
+  },
+  (t) => [index('audit_log_at_idx').on(t.at)],
+);

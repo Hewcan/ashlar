@@ -15,7 +15,7 @@ export async function authRoutes(app: App, { db, config }: AppDeps): Promise<voi
   app.post(
     '/auth/login',
     {
-      config: { public: true, rateLimit: strictLimit },
+      config: { public: true, rateLimit: strictLimit, audit: 'auth.login' },
       schema: { tags: ['auth'], body: loginSchema, response: { 200: sessionSchema } },
     },
     async (request, reply) => {
@@ -52,7 +52,7 @@ export async function authRoutes(app: App, { db, config }: AppDeps): Promise<voi
   app.post(
     '/auth/password',
     {
-      config: { rateLimit: strictLimit },
+      config: { rateLimit: strictLimit, audit: 'auth.password' },
       schema: { tags: ['auth'], body: changePasswordSchema, response: { 200: okSchema } },
     },
     async (request, reply) => {

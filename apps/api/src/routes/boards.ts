@@ -38,6 +38,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.post(
     '/agents',
     {
+      config: { audit: 'agent.create' },
       schema: {
         tags: ['agents'],
         summary: 'Register an agent',
@@ -63,6 +64,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.post(
     '/boards',
     {
+      config: { audit: 'board.create' },
       schema: {
         tags: ['boards'],
         summary: 'Create a board with the default statuses',
@@ -91,6 +93,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.patch(
     '/boards/:key',
     {
+      config: { audit: 'board.update' },
       schema: {
         tags: ['boards'],
         summary: 'Change board settings',
@@ -105,6 +108,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.delete(
     '/boards/:key',
     {
+      config: { audit: 'board.delete' },
       schema: {
         tags: ['boards'],
         summary: 'Delete an archived board and all its tasks',
@@ -121,6 +125,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.post(
     '/boards/:key/statuses',
     {
+      config: { audit: 'status.create' },
       schema: {
         tags: ['boards'],
         summary: 'Create a status',
@@ -137,6 +142,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.put(
     '/boards/:key/statuses/order',
     {
+      config: { audit: 'status.reorder' },
       schema: {
         tags: ['boards'],
         summary: 'Reorder statuses',
@@ -151,6 +157,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.patch(
     '/boards/:key/statuses/:id',
     {
+      config: { audit: 'status.update' },
       schema: {
         tags: ['boards'],
         summary: 'Change a status',
@@ -167,6 +174,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.post(
     '/boards/:key/statuses/:id/delete',
     {
+      config: { audit: 'status.delete' },
       schema: {
         tags: ['boards'],
         summary: 'Delete a status, moving its tasks to another one',
@@ -191,6 +199,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.post(
     '/boards/:key/labels',
     {
+      config: { audit: 'label.create' },
       schema: {
         tags: ['boards'],
         summary: 'Create a label',
@@ -207,6 +216,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.patch(
     '/boards/:key/labels/:id',
     {
+      config: { audit: 'label.update' },
       schema: {
         tags: ['boards'],
         summary: 'Change a label',
@@ -223,6 +233,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
   app.delete(
     '/boards/:key/labels/:id',
     {
+      config: { audit: 'label.delete' },
       schema: {
         tags: ['boards'],
         summary: 'Delete a label',

@@ -1,13 +1,15 @@
-import type { Actor } from '@ashlar/shared';
+import type { Actor, Scope } from '@ashlar/shared';
 import { forbidden, notFound } from './errors.ts';
 
-export type Scope = 'read' | 'write' | 'admin';
+export type { Scope };
 const LEVEL: Record<Scope, number> = { read: 1, write: 2, admin: 3 };
 
 export interface Principal {
   actor: Actor;
   /** Agent this API key belongs to, if any. */
   agentId?: string;
+  /** Set when the caller authenticated with an API key. */
+  apiKeyId?: string;
   /** Scope on every board, present and future. */
   allBoards: Scope | null;
   /** Scope per board id. It takes precedence over `allBoards`. */

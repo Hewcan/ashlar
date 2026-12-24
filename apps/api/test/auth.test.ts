@@ -54,7 +54,7 @@ describe('surfaces', () => {
   it('serves health on both and hides login on the agents port', async () => {
     expect((await ctx.anonymous.get('/health/ready')).status).toBe(200);
     expect((await client(ctx.agents).get('/health/ready')).status).toBe(200);
-    expect((await client(ctx.agents).post('/auth/login', {})).status).toBe(404);
+    expect((await client(ctx.agents).post('/auth/login', {})).status).toBe(401);
   });
 });
 

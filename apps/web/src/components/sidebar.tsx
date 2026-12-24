@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { LayoutGrid, Plus, Settings, SquareKanban } from 'lucide-react';
+import { LayoutGrid, Plus, Settings, SlidersHorizontal, SquareKanban } from 'lucide-react';
 import { boardsQuery } from '../lib/queries.ts';
 
 // New views (list, backlog, sprint) only need an entry here.
@@ -10,7 +10,10 @@ const BOARD_TABS = [
 ] as const;
 
 // Global pages, such as application settings, go here.
-const GLOBAL_LINKS = [{ to: '/', label: 'Todos los tableros', icon: LayoutGrid }] as const;
+const GLOBAL_LINKS = [
+  { to: '/', label: 'Todos los tableros', icon: LayoutGrid },
+  { to: '/ajustes', label: 'Ajustes generales', icon: SlidersHorizontal },
+] as const;
 
 const linkClass =
   'flex min-h-9 items-center gap-2 rounded-lg px-2 text-muted hover:bg-border/40 hover:text-text';

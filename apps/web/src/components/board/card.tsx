@@ -86,7 +86,8 @@ export function TaskCardContent({
   );
 }
 
-export const cardClass = 'space-y-1.5 rounded-lg border border-border bg-surface px-2.5 pt-0.5 pb-2.5';
+export const cardClass =
+  'space-y-1.5 rounded-lg border border-border bg-surface px-2.5 pt-0.5 pb-2.5';
 
 const iconButton = 'grid size-9 place-items-center rounded-lg hover:bg-border/40';
 
