@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Actor } from '@ashlar/shared';
+import type { Actor, WebhookEvent } from '@ashlar/shared';
 import {
   type AnyPgColumn,
   boolean,
@@ -264,4 +264,80 @@ export const auditLog = pgTable(
     status: integer('status').notNull(),
   },
   (t) => [index('audit_log_at_idx').on(t.at)],
+);
+
+export const webhooks = pgTable(
+  'webhooks',
+  {
+    id: id(),
+    boardId: boardId(),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    /** Encrypted, not hashed: it is needed to sign every delivery. */
+    secret: text('secret').notNull(),
+    active: boolean('active').notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index('webhooks_board_idx').on(t.boardId)],
+);
+
+const webhookId = () =>
+  uuid('webhook_id')
+    .notNull()
+    .references(() => webhooks.id, { onDelete: 'cascade' });
+
+/**
+ * Deleting something a rule refers to deletes the rule: clearing the condition instead would
+ * silently make the rule match more than the user asked for.
+ */
+export const webhookRules = pgTable(
+  'webhook_rules',
+  {
+    id: id(),
+    webhookId: webhookId(),
+    event: text('event').$type<WebhookEvent>().notNull(),
+    fromStatusId: uuid('from_status_id').references(() => statuses.id, { onDelete: 'cascade' }),
+    toStatusId: uuid('to_status_id').references(() => statuses.id, { onDelete: 'cascade' }),
+    labelId: uuid('label_id').references(() => labels.id, { onDelete: 'cascade' }),
+    assignee: text('assignee'),
+    ignoreApiKeyId: uuid('ignore_api_key_id').references(() => apiKeys.id, {
+      onDelete: 'set null',
+    }),
+    position: integer('position').notNull(),
+  },
+  (t) => [index('webhook_rules_webhook_idx').on(t.webhookId)],
+);
+
+export const deliveryStatus = pgEnum('delivery_status', ['pending', 'delivered', 'failed']);
+
+/** Outbox: rows are written in the same transaction as the change they announce. */
+export const webhookDeliveries = pgTable(
+  'webhook_deliveries',
+  {
+    id: id(),
+    webhookId: webhookId(),
+    boardId: boardId(),
+    eventId: text('event_id').notNull(),
+    event: text('event').notNull(),
+    taskKey: text('task_key'),
+    /** Exact text that is signed and sent. */
+    body: text('body').notNull(),
+    status: deliveryStatus('status').notNull().default('pending'),
+    attempts: integer('attempts').notNull().default(0),
+    nextAttemptAt: at('next_attempt_at').defaultNow(),
+    responseStatus: integer('response_status'),
+    responseBody: text('response_body'),
+    error: text('error'),
+    durationMs: integer('duration_ms'),
+    createdAt: at('created_at')
+      .notNull()
+      .default(sql`clock_timestamp()`),
+    deliveredAt: at('delivered_at'),
+  },
+  (t) => [
+    index('webhook_deliveries_due_idx')
+      .on(t.nextAttemptAt)
+      .where(sql`${t.status} = 'pending'`),
+    index('webhook_deliveries_board_idx').on(t.boardId, t.createdAt),
+  ],
 );

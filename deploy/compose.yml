@@ -19,6 +19,9 @@ x-app: &app
     PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL}
     TRUST_PROXY: ${TRUST_PROXY:-}
     LOG_LEVEL: ${LOG_LEVEL:-info}
+    N8N_URL: ${N8N_URL:-}
+    INTERNAL_API_URL: ${INTERNAL_API_URL:-http://ashlar-api:3001}
+    WEBHOOK_ALLOWED_HOSTS: ${WEBHOOK_ALLOWED_HOSTS:-}
 
 services:
   db:

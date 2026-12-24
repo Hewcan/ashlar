@@ -31,3 +31,30 @@ Los esquemas viven en `packages/shared`. Errores: `application/problem+json` (`P
 | `GET /tasks/:key/activity`              |                         | `Activity[]` (recientes primero)                                 |
 
 Duplicados: `409 board_key_taken`, `409 name_taken`. Referencias desconocidas: `400 unknown_status`, `unknown_agent`, `unknown_task`.
+
+## API keys, auditoría y reclamar
+
+| Método y ruta                          | Entrada              | Respuesta                                                          |
+| -------------------------------------- | -------------------- | ------------------------------------------------------------------ |
+| `GET /me`                              |                      | `Identity`                                                         |
+| `POST /tasks/:key/claim`               |                      | `Task`; `409 already_claimed`, `not_claimable`; `400 not_an_agent` |
+| `POST /tasks/:key/release`             |                      | `Task`; `409 not_holder`                                           |
+| `PUT /tasks/:key/branch`               | `taskBranchSchema`   | `Task`                                                             |
+| `GET /api-keys`, `POST /api-keys`      | `apiKeyCreateSchema` | `ApiKey[]`, `201 ApiKeySecret` (solo web)                          |
+| `PATCH /api-keys/:id`                  | `apiKeyUpdateSchema` | `ApiKey` (solo web)                                                |
+| `POST /api-keys/:id/rotate`, `/revoke` | `apiKeyRotateSchema` | `ApiKeySecret`, `ApiKey` (solo web)                                |
+| `GET /audit`                           | `auditQuerySchema`   | `AuditEntry[]` (solo web)                                          |
+
+## Webhooks (permiso de administración en el tablero)
+
+| Método y ruta                             | Entrada                                           | Respuesta                                      |
+| ----------------------------------------- | ------------------------------------------------- | ---------------------------------------------- |
+| `GET /webhook-config`                     |                                                   | `WebhookConfig`                                |
+| `GET /boards/:key/webhooks`               |                                                   | `Webhook[]`                                    |
+| `POST /boards/:key/webhooks`              | `webhookCreateSchema`                             | `201 WebhookSecret`; `400 url_not_allowed`     |
+| `PATCH /boards/:key/webhooks/:id`         | `webhookUpdateSchema` (`rules` sustituye a todas) | `Webhook`                                      |
+| `DELETE /boards/:key/webhooks/:id`        |                                                   | `{ ok }`                                       |
+| `POST /boards/:key/webhooks/:id/test`     |                                                   | `201 Delivery` (se envía aunque esté inactivo) |
+| `GET /boards/:key/deliveries`             | `deliveryQuerySchema`                             | `Delivery[]` (recientes primero)               |
+| `GET /boards/:key/deliveries/:id`         |                                                   | `DeliveryDetail`                               |
+| `POST /boards/:key/deliveries/:id/resend` |                                                   | `201 Delivery`                                 |

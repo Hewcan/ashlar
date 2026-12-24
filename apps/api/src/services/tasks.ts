@@ -1,14 +1,11 @@
 import {
   type Activity,
-  type Assignee,
   type Comment,
-  type Label,
   type Task,
   type taskCreateSchema,
   type taskMoveSchema,
   type TaskPage,
   type taskQuerySchema,
-  type TaskSummary,
   type taskUpdateSchema,
 } from '@ashlar/shared';
 import {
@@ -42,7 +39,6 @@ import {
   tasks,
 } from '../db/schema.ts';
 import { type Principal, requireBoard, type Scope } from '../lib/access.ts';
-import { branchName } from '../lib/branch.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import {
   type BoardRow,
@@ -52,84 +48,13 @@ import {
   lockBoard,
   resolveStatus,
 } from './boards.ts';
+import { emit } from './events.ts';
+import { selectTasks, taskDetails, toSummary, USER } from './task-view.ts';
 import { applyChange, statusPatch, type TaskPatch, type TaskRow } from './task-changes.ts';
 
-const USER: Assignee = { type: 'user', slug: 'user', name: 'Yo' };
 const NEW_LABEL_COLORS = ['#8A8378', '#B07A4A', '#5E7F5A', '#7D5A7B', '#C99A2E', '#A34A3A'];
 
 // --- Reading --------------------------------------------------------------
-
-const taskLabelList = sql<Label[]>`coalesce((
-  select json_agg(json_build_object('id', l.id, 'name', l.name, 'color', l.color) order by lower(l.name))
-  from ${taskLabels} tl join ${labels} l on l.id = tl.label_id where tl.task_id = "tasks"."id"
-), '[]'::json)`;
-const commentCount = sql<number>`(
-  select count(*)::int from ${comments} c where c.task_id = "tasks"."id"
-)`;
-
-const selection = {
-  task: tasks,
-  status: statuses,
-  board: boards,
-  agent: agents,
-  labels: taskLabelList,
-  commentCount,
-};
-
-const selectTasks = (db: Executor) =>
-  db
-    .select(selection)
-    .from(tasks)
-    .innerJoin(statuses, eq(statuses.id, tasks.statusId))
-    .innerJoin(boards, eq(boards.id, tasks.boardId))
-    .leftJoin(agents, eq(agents.id, tasks.agentId))
-    .$dynamic();
-
-type JoinedTask = Awaited<ReturnType<typeof selectTasks>>[number];
-
-function toSummary({ task, status, board, agent, labels, commentCount }: JoinedTask): TaskSummary {
-  return {
-    id: task.id,
-    key: `${board.key}-${task.number}`,
-    board: board.key,
-    title: task.title,
-    status: { id: status.id, name: status.name, category: status.category, color: status.color },
-    priority: task.priority,
-    labels,
-    assignee: agent
-      ? { type: 'agent', slug: agent.slug, name: agent.name }
-      : task.assignedToUser
-        ? USER
-        : null,
-    estimate: task.estimate,
-    branch: task.branch,
-    prUrl: task.prUrl,
-    mergeStatus: task.mergeStatus,
-    commentCount,
-    rank: task.rank,
-    version: task.version,
-    createdAt: task.createdAt.toISOString(),
-    updatedAt: task.updatedAt.toISOString(),
-    startedAt: task.startedAt?.toISOString() ?? null,
-    doneAt: task.doneAt?.toISOString() ?? null,
-  };
-}
-
-export async function taskDetails(db: Executor, taskId: string): Promise<Task> {
-  const [row] = await selectTasks(db).where(eq(tasks.id, taskId));
-  if (!row) throw notFound('Task');
-  const { task, board } = row;
-  return {
-    ...toSummary(row),
-    description: task.description,
-    suggestedBranch: branchName(board.branchTemplate, {
-      board: board.key,
-      number: task.number,
-      title: task.title,
-    }),
-    createdBy: task.createdBy,
-  };
-}
 
 /** Finds a task by key and checks the caller's permission on its board. */
 export async function getTask(
@@ -332,7 +257,9 @@ export async function createTask(
     await tx
       .insert(activity)
       .values({ taskId: task!.id, actor: principal.actor, action: 'created', changes: [] });
-    return taskDetails(tx, task!.id);
+    const details = await taskDetails(tx, task!.id);
+    await emit(tx, principal, { type: 'task.created', boardId: board.id, task: details });
+    return details;
   });
 }
 
@@ -587,7 +514,14 @@ export async function addComment(
       .values({ taskId: task.id, actor: principal.actor, action: 'commented', changes: [] });
     // Counts as progress, so an agent that only comments is not flagged as stalled.
     await tx.update(tasks).set({ updatedAt: new Date() }).where(eq(tasks.id, task.id));
-    return toComment(row!);
+    const comment = toComment(row!);
+    await emit(tx, principal, {
+      type: 'comment.added',
+      boardId: task.boardId,
+      task: await taskDetails(tx, task.id),
+      comment,
+    });
+    return comment;
   });
 }
 

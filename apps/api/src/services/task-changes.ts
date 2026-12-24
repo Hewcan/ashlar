@@ -4,6 +4,8 @@ import type { Tx } from '../db/client.ts';
 import { activity, type Change, tasks } from '../db/schema.ts';
 import type { Principal } from '../lib/access.ts';
 import type { BoardRow, StatusRow } from './boards.ts';
+import { emit } from './events.ts';
+import { taskDetails } from './task-view.ts';
 
 export type TaskRow = typeof tasks.$inferSelect;
 export type TaskPatch = Partial<typeof tasks.$inferInsert>;
@@ -31,12 +33,22 @@ export interface TaskChange {
 
 /** Single place where existing tasks are modified: bumps the version and records history. */
 export async function applyChange(tx: Tx, principal: Principal, change: TaskChange): Promise<void> {
-  const { task, action, patch, changes } = change;
+  const { task, action, patch, changes, transition } = change;
   await tx
     .update(tasks)
     .set({ ...patch, version: sql`${tasks.version} + 1`, updatedAt: new Date() })
     .where(eq(tasks.id, task.id));
   await tx.insert(activity).values({ taskId: task.id, actor: principal.actor, action, changes });
+
+  const details = await taskDetails(tx, task.id);
+  const base = { boardId: task.boardId, task: details };
+  if (transition) {
+    await emit(tx, principal, { type: 'task.status_changed', ...base, ...transition });
+  }
+  const others = changes.filter((item) => item.field !== 'status');
+  if (others.length > 0) {
+    await emit(tx, principal, { type: 'task.updated', ...base, changes: others });
+  }
 }
 
 export async function changeStatus(

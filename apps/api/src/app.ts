@@ -18,9 +18,11 @@ import {
 } from 'fastify-type-provider-zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Problem } from '@ashlar/shared';
+import { webhookRoutes } from './routes/webhooks.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
 import { AppError } from './lib/errors.ts';
+import { configureLinks } from './services/events.ts';
 import { registerAudit } from './audit.ts';
 import { registerKeyAuth, registerSessionAuth } from './auth.ts';
 import { registerDocs, registerOpenApi } from './openapi.ts';
@@ -50,6 +52,7 @@ export type Surface = 'web' | 'agents';
 
 export async function buildApp(deps: AppDeps, surface: Surface): Promise<App> {
   const { config } = deps;
+  configureLinks(config.PUBLIC_URL, config.INTERNAL_API_URL);
   const app = Fastify({
     logger:
       config.NODE_ENV === 'test'
@@ -118,6 +121,7 @@ async function coreRoutes(app: App, deps: AppDeps): Promise<void> {
   await app.register(identityRoutes, deps);
   await app.register(boardRoutes, deps);
   await app.register(taskRoutes, deps);
+  await app.register(webhookRoutes, deps);
 }
 
 function registerErrorHandling(app: App): void {

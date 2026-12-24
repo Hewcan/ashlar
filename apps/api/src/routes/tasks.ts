@@ -14,6 +14,7 @@ import {
 } from '@ashlar/shared';
 import { z } from 'zod';
 import type { App, AppDeps } from '../app.ts';
+import { taskDetails } from '../services/task-view.ts';
 import * as service from '../services/tasks.ts';
 
 const taskParams = z.object({ key: taskKeySchema });
@@ -58,7 +59,7 @@ export async function taskRoutes(app: App, { db }: AppDeps): Promise<void> {
     },
     async (request) => {
       const { task } = await service.getTask(db, request.principal!, request.params.key, 'read');
-      return service.taskDetails(db, task.id);
+      return taskDetails(db, task.id);
     },
   );
   app.patch(

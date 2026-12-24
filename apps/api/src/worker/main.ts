@@ -3,10 +3,14 @@ import pino from 'pino';
 import { loadConfig } from '../config.ts';
 import { createDb } from '../db/client.ts';
 import { workerHeartbeats } from '../db/schema.ts';
+import { deliverDue } from '../services/deliveries.ts';
+import { configureLinks } from '../services/events.ts';
+import { purgeOldRows } from './retention.ts';
 
 const config = loadConfig();
 const log = pino({ level: config.LOG_LEVEL });
 const { db, pool } = createDb(config.DATABASE_URL, 5);
+configureLinks(config.PUBLIC_URL, config.INTERNAL_API_URL);
 const stop = new AbortController();
 process.on('SIGTERM', () => stop.abort());
 process.on('SIGINT', () => stop.abort());
@@ -45,6 +49,10 @@ async function heartbeat(): Promise<void> {
 }
 
 log.info('Worker started');
-await Promise.all([every('heartbeat', 15_000, heartbeat)]);
+await Promise.all([
+  every('heartbeat', 15_000, heartbeat),
+  every('webhooks', 1_000, () => deliverDue(db, config, stop.signal)),
+  every('retention', 6 * 3_600_000, () => purgeOldRows(db)),
+]);
 await pool.end();
 log.info('Worker stopped');

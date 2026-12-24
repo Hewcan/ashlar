@@ -28,6 +28,12 @@ const envSchema = z.object({
   ADMIN_PASSWORD: optional.pipe(z.string().min(12).optional()),
   TRUST_PROXY: list,
   WEB_DIST: optional,
+  /** Hosts that webhooks may call, as `host` or `host:port`. */
+  WEBHOOK_ALLOWED_HOSTS: list,
+  /** Internal address of n8n. Always allowed, and suggested for new webhooks. */
+  N8N_URL: optional.pipe(z.url().optional()),
+  /** Address of the agents port as seen from n8n. Included in every payload. */
+  INTERNAL_API_URL: z.url().default('http://ashlar-api:3001'),
 });
 
 export type Config = z.infer<typeof envSchema>;

@@ -29,6 +29,8 @@ AGENT_PORT=3101
 
 Comprobaciones: `npm run typecheck`, `npm run lint`, `npm test` (necesita `db:up`).
 
+Agentes y MCP: [docs/agents.md](docs/agents.md). Webhooks y n8n: [docs/webhooks.md](docs/webhooks.md).
+
 ## Despliegue
 
 ```bash
