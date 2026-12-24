@@ -18,6 +18,7 @@ import {
 } from 'fastify-type-provider-zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Problem } from '@ashlar/shared';
+import { sprintRoutes } from './routes/sprints.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 import type { Config } from './config.ts';
 import type { Db } from './db/client.ts';
@@ -121,6 +122,7 @@ async function coreRoutes(app: App, deps: AppDeps): Promise<void> {
   await app.register(identityRoutes, deps);
   await app.register(boardRoutes, deps);
   await app.register(taskRoutes, deps);
+  await app.register(sprintRoutes, deps);
   await app.register(webhookRoutes, deps);
 }
 

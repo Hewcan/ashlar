@@ -80,6 +80,8 @@ describe.each([
       branch: `task/${created.key}-desde-mcp`,
       comments: [{ author: 'Claude Code', body: 'Listo' }],
     });
+    const sprint = JSON.parse((await call('get_sprint', { board: 'WEB' })).text);
+    expect(sprint.tasks.map((item: { key: string }) => item.key)).toContain(created.key);
     const list = JSON.parse(
       (await call('list_tasks', { board: 'WEB', category: ['review'] })).text,
     );

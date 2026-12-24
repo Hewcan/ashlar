@@ -19,6 +19,7 @@ import { uniqueViolation } from '../db/errors.ts';
 import { agents, boards, labels, statuses, tasks } from '../db/schema.ts';
 import { type Principal, requireBoard, requireGlobal, type Scope } from '../lib/access.ts';
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.ts';
+import { syncSprints } from './sprints.ts';
 import { changeStatus } from './task-changes.ts';
 
 export type BoardRow = typeof boards.$inferSelect;
@@ -122,6 +123,10 @@ async function summaries(db: Executor, boardId?: string): Promise<BoardSummary[]
     defaultBranch: board.defaultBranch,
     branchTemplate: board.branchTemplate,
     timezone: board.timezone,
+    sprintsEnabled: board.sprintsEnabled,
+    sprintCarryover: board.sprintCarryover,
+    sprintStartDay: board.sprintStartDay,
+    sprintStartTime: board.sprintStartTime,
     archived: board.archivedAt !== null,
     openTasks,
     createdAt: board.createdAt.toISOString(),
@@ -167,6 +172,7 @@ export async function createBoard(
         .values(
           DEFAULT_STATUSES.map((status, position) => ({ ...status, position, boardId: board!.id })),
         );
+      await syncSprints(tx, board!.id);
       return boardDetails(tx, board!.id);
     }),
   );
@@ -181,10 +187,14 @@ export async function updateBoard(
   const patch: Partial<typeof boards.$inferInsert> = values;
   if (agent !== undefined) patch.agentId = agent ? (await findAgent(db, agent)).id : null;
   if (archived !== undefined) patch.archivedAt = archived ? (board.archivedAt ?? new Date()) : null;
-  if (Object.values(patch).some((value) => value !== undefined)) {
-    await db.update(boards).set(patch).where(eq(boards.id, board.id));
-  }
-  return boardDetails(db, board.id);
+  return db.transaction(async (tx) => {
+    await lockBoard(tx, board.id);
+    if (Object.values(patch).some((value) => value !== undefined)) {
+      await tx.update(boards).set(patch).where(eq(boards.id, board.id));
+    }
+    await syncSprints(tx, board.id);
+    return boardDetails(tx, board.id);
+  });
 }
 
 export async function deleteBoard(db: Db, board: BoardRow): Promise<void> {
@@ -267,6 +277,7 @@ export async function updateStatus(
           .update(tasks)
           .set({ doneAt: next.category === 'done' ? sql`coalesce(${tasks.doneAt}, now())` : null })
           .where(eq(tasks.statusId, id));
+        await syncSprints(tx, board.id);
       }
       return statusDto(next);
     }),
@@ -309,7 +320,7 @@ export async function deleteStatus(
         );
       }
       const target = pickStatus(rows, moveTo);
-      for (const task of affected) await changeStatus(tx, principal, board, task, status, target);
+      for (const task of affected) await changeStatus(tx, principal, board, rows, task, target.id);
     }
     await tx.delete(statuses).where(eq(statuses.id, id));
   });

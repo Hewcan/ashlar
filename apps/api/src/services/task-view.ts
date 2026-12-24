@@ -1,7 +1,16 @@
 import type { Assignee, Label, Task, TaskSummary } from '@ashlar/shared';
 import { eq, sql } from 'drizzle-orm';
 import type { Executor } from '../db/client.ts';
-import { agents, boards, comments, labels, statuses, taskLabels, tasks } from '../db/schema.ts';
+import {
+  agents,
+  boards,
+  comments,
+  labels,
+  sprints,
+  statuses,
+  taskLabels,
+  tasks,
+} from '../db/schema.ts';
 import { branchName } from '../lib/branch.ts';
 import { notFound } from '../lib/errors.ts';
 
@@ -20,6 +29,7 @@ const selection = {
   status: statuses,
   board: boards,
   agent: agents,
+  sprint: sprints,
   labels: taskLabelList,
   commentCount,
 };
@@ -31,6 +41,7 @@ export const selectTasks = (db: Executor) =>
     .innerJoin(statuses, eq(statuses.id, tasks.statusId))
     .innerJoin(boards, eq(boards.id, tasks.boardId))
     .leftJoin(agents, eq(agents.id, tasks.agentId))
+    .leftJoin(sprints, eq(sprints.id, tasks.sprintId))
     .$dynamic();
 
 type JoinedTask = Awaited<ReturnType<typeof selectTasks>>[number];
@@ -42,6 +53,7 @@ export function toSummary({
   agent,
   labels,
   commentCount,
+  sprint,
 }: JoinedTask): TaskSummary {
   return {
     id: task.id,
@@ -60,6 +72,7 @@ export function toSummary({
     branch: task.branch,
     prUrl: task.prUrl,
     mergeStatus: task.mergeStatus,
+    sprint: sprint && { id: sprint.id, name: sprint.name, status: sprint.status },
     commentCount,
     rank: task.rank,
     version: task.version,

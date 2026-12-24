@@ -3,6 +3,8 @@ import {
   type BoardSummary,
   type Comment,
   type Identity,
+  type Sprint,
+  type SprintSummary,
   PRIORITIES,
   STATUS_CATEGORIES,
   type Task,
@@ -36,6 +38,7 @@ const brief = (item: TaskSummary) => ({
   labels: item.labels.map((label) => label.name),
   assignee: item.assignee?.slug ?? null,
   estimate: item.estimate,
+  sprint: item.sprint?.name ?? null,
   branch: item.branch,
   prUrl: item.prUrl,
   updatedAt: item.updatedAt,
@@ -140,6 +143,7 @@ export function buildServer(client: AshlarClient): McpServer {
           .describe('Agent slug, "user" for the person, or "none" for unassigned'),
         priority: z.array(z.enum(PRIORITIES)).optional(),
         label: z.array(z.string()).optional(),
+        sprint: z.string().optional().describe('"active", "next", "none" or a sprint id'),
         q: z.string().optional().describe('Text in the key, title or description'),
         limit: z.number().int().min(1).max(100).default(30),
         cursor: z.string().optional().describe('nextCursor of the previous answer'),
@@ -250,6 +254,37 @@ export function buildServer(client: AshlarClient): McpServer {
     },
     async ({ task: key, ...changes }) =>
       respond(brief(await client.put<Task>(`${pathOf(key)}/branch`, changes))),
+  );
+
+  server.registerTool(
+    'list_sprints',
+    {
+      ...readOnly,
+      description: 'Weekly sprints of a board: active, planned and closed, newest first.',
+      inputSchema: z.object({ board, limit: z.number().int().min(1).max(50).default(10) }),
+    },
+    async (input) => {
+      const path = `/boards/${encodeURIComponent(input.board)}/sprints`;
+      return respond(await client.get<Sprint[]>(`${path}${queryOf({ limit: input.limit })}`));
+    },
+  );
+
+  server.registerTool(
+    'get_sprint',
+    {
+      ...readOnly,
+      description: 'Progress and tasks of a sprint.',
+      inputSchema: z.object({
+        board,
+        sprint: z.string().default('active').describe('"active", "next" or a sprint id'),
+      }),
+    },
+    async (input) => {
+      const path = `/boards/${encodeURIComponent(input.board)}/sprints`;
+      return respond(
+        await client.get<SprintSummary>(`${path}/${encodeURIComponent(input.sprint)}`),
+      );
+    },
   );
 
   return server;

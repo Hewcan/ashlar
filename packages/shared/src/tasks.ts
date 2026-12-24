@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { labelSchema, statusCategorySchema, statusSchema } from './boards.ts';
 import { actorSchema, isoDate } from './common.ts';
+import { sprintSchema } from './sprints.ts';
 
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
 export const prioritySchema = z.enum(PRIORITIES);
@@ -39,6 +40,7 @@ export const taskSummarySchema = z
     branch: z.string().nullable(),
     prUrl: z.string().nullable(),
     mergeStatus: mergeStatusSchema,
+    sprint: sprintSchema.pick({ id: true, name: true, status: true }).nullable(),
     commentCount: z.number().int(),
     rank: z.string().describe('Manual order: compare as plain strings'),
     version: z.number().int().describe('Send it back when updating to detect concurrent edits'),
@@ -60,6 +62,13 @@ export const taskSchema = taskSummarySchema
 export type Task = z.infer<typeof taskSchema>;
 
 const statusRef = z.string().min(1).max(80).describe('Status id or name (case-insensitive)');
+const sprintRef = z
+  .string()
+  .nullable()
+  .describe(
+    '"active", "next", the id of an open sprint, or null for the backlog. A task leaves the ' +
+      'backlog status when it enters a sprint, and returns to it when it leaves',
+  );
 const httpUrl = z.url({ protocol: /^https?$/ }).max(500);
 const branchName = z.string().trim().min(1).max(250);
 
@@ -87,17 +96,19 @@ export const taskCreateSchema = z.object({
   labels: editable.labels.default([]),
   assignee: editable.assignee.default(null),
   estimate: editable.estimate.default(null),
+  sprint: sprintRef.optional(),
 });
 export type TaskCreate = z.input<typeof taskCreateSchema>;
 
 export const taskUpdateSchema = z
-  .object({ ...editable, status: statusRef, version: z.number().int() })
+  .object({ ...editable, status: statusRef, sprint: sprintRef, version: z.number().int() })
   .partial();
 export type TaskUpdate = z.input<typeof taskUpdateSchema>;
 
 export const taskMoveSchema = z
   .object({
     status: statusRef.optional(),
+    sprint: sprintRef.optional(),
     before: taskKeySchema.optional().describe('Place it right above this task'),
     after: taskKeySchema.optional().describe('Place it right below this task'),
   })
@@ -140,6 +151,7 @@ export const taskQuerySchema = z.object({
   priority: csv(prioritySchema).optional().describe('Comma-separated priorities'),
   label: csv(z.string()).optional().describe('Comma-separated label names (any of them)'),
   assignee: z.string().optional().describe('"user", an agent slug, or "none"'),
+  sprint: z.string().optional().describe('"active", "next", "none" or a sprint id'),
   q: z.string().max(200).optional().describe('Text in the key, title or description'),
   sort: z.enum(TASK_SORTS).default('rank'),
   order: z.enum(['asc', 'desc']).default('asc'),

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Actor, WebhookEvent } from '@ashlar/shared';
+import type { Actor, SprintSummary, WebhookEvent } from '@ashlar/shared';
 import {
   type AnyPgColumn,
   boolean,
@@ -85,6 +85,8 @@ export const agents = pgTable('agents', {
   createdAt: createdAt(),
 });
 
+export const sprintCarryover = pgEnum('sprint_carryover', ['next_sprint', 'backlog']);
+
 export const boards = pgTable('boards', {
   id: id(),
   key: text('key').notNull().unique('boards_key_unique'),
@@ -97,6 +99,10 @@ export const boards = pgTable('boards', {
   defaultBranch: text('default_branch').notNull(),
   branchTemplate: text('branch_template').notNull(),
   timezone: text('timezone').notNull(),
+  sprintsEnabled: boolean('sprints_enabled').notNull().default(true),
+  sprintCarryover: sprintCarryover('sprint_carryover').notNull().default('next_sprint'),
+  sprintStartDay: integer('sprint_start_day').notNull().default(1),
+  sprintStartTime: text('sprint_start_time').notNull().default('00:00'),
   archivedAt: at('archived_at'),
   createdAt: createdAt(),
 });
@@ -125,6 +131,33 @@ export const labels = pgTable(
   (t) => [uniqueIndex('labels_board_name_unique').on(t.boardId, ci(t.name))],
 );
 
+export const sprintStatus = pgEnum('sprint_status', ['planned', 'active', 'closed']);
+
+/** The partial indexes make a second active or planned sprint impossible, even under races. */
+export const sprints = pgTable(
+  'sprints',
+  {
+    id: id(),
+    boardId: boardId(),
+    name: text('name').notNull(),
+    status: sprintStatus('status').notNull(),
+    startsAt: at('starts_at').notNull(),
+    endsAt: at('ends_at').notNull(),
+    closedAt: at('closed_at'),
+    /** Snapshot taken when closing, before unfinished tasks leave. */
+    summary: jsonb('summary').$type<Omit<SprintSummary, 'sprint'>>(),
+  },
+  (t) => [
+    unique('sprints_board_start_unique').on(t.boardId, t.startsAt),
+    uniqueIndex('sprints_one_active')
+      .on(t.boardId)
+      .where(sql`${t.status} = 'active'`),
+    uniqueIndex('sprints_one_planned')
+      .on(t.boardId)
+      .where(sql`${t.status} = 'planned'`),
+  ],
+);
+
 export const tasks = pgTable(
   'tasks',
   {
@@ -136,6 +169,7 @@ export const tasks = pgTable(
     statusId: uuid('status_id')
       .notNull()
       .references(() => statuses.id),
+    sprintId: uuid('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
     priority: taskPriority('priority').notNull(),
     assignedToUser: boolean('assigned_to_user').notNull().default(false),
     agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
@@ -155,6 +189,7 @@ export const tasks = pgTable(
     unique('tasks_board_number_unique').on(t.boardId, t.number),
     unique('tasks_board_rank_unique').on(t.boardId, t.rank),
     index('tasks_status_idx').on(t.statusId),
+    index('tasks_sprint_idx').on(t.sprintId),
     check('tasks_single_assignee', sql`not (${t.assignedToUser} and ${t.agentId} is not null)`),
   ],
 );

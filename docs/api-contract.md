@@ -58,3 +58,15 @@ Duplicados: `409 board_key_taken`, `409 name_taken`. Referencias desconocidas: `
 | `GET /boards/:key/deliveries`             | `deliveryQuerySchema`                             | `Delivery[]` (recientes primero)               |
 | `GET /boards/:key/deliveries/:id`         |                                                   | `DeliveryDetail`                               |
 | `POST /boards/:key/deliveries/:id/resend` |                                                   | `201 Delivery`                                 |
+
+## Sprints
+
+| Método y ruta                   | Entrada                      | Respuesta                                                      |
+| ------------------------------- | ---------------------------- | -------------------------------------------------------------- |
+| `GET /boards/:key/sprints`      | query `limit`                | `Sprint[]`: activo, planificado y cerrados (recientes primero) |
+| `GET /boards/:key/sprints/:ref` | `ref`: id, `active` o `next` | `SprintSummary`                                                |
+
+- `Board` añade `sprintsEnabled`, `sprintCarryover`, `sprintStartDay` y `sprintStartTime` (editables con `PATCH /boards/:key`).
+- `Task.sprint` es `{ id, name, status } | null`. `POST /tasks`, `PATCH /tasks/:key` y `POST /tasks/:key/move` aceptan `sprint`: `"active"`, `"next"`, un id abierto o `null` (backlog). `move` permite `sprint` junto a `before`/`after`.
+- Con sprints activados, una tarea está en un estado de categoría backlog si y solo si no tiene sprint. Cambiar uno arrastra el otro: entrar en un sprint la pasa al primer estado «por hacer»; salir, al backlog; salir del estado backlog la mete en el sprint activo.
+- Errores: `400 unknown_sprint`, `400 sprints_disabled`.

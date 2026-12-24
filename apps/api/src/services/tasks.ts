@@ -34,23 +34,18 @@ import {
   type Change,
   comments,
   labels,
+  sprints,
   statuses,
   taskLabels,
   tasks,
 } from '../db/schema.ts';
 import { type Principal, requireBoard, type Scope } from '../lib/access.ts';
 import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
-import {
-  type BoardRow,
-  boardStatuses,
-  findAgent,
-  getBoard,
-  lockBoard,
-  resolveStatus,
-} from './boards.ts';
+import { type BoardRow, boardStatuses, findAgent, getBoard, lockBoard } from './boards.ts';
 import { emit } from './events.ts';
 import { selectTasks, taskDetails, toSummary, USER } from './task-view.ts';
-import { applyChange, statusPatch, type TaskPatch, type TaskRow } from './task-changes.ts';
+import { placeTask } from './placement.ts';
+import { applyChange, type TaskPatch, type TaskRow } from './task-changes.ts';
 
 const NEW_LABEL_COLORS = ['#8A8378', '#B07A4A', '#5E7F5A', '#7D5A7B', '#C99A2E', '#A34A3A'];
 
@@ -88,6 +83,13 @@ function assigneeFilter(slug: string): SQL | undefined {
   if (slug === 'user') return eq(tasks.assignedToUser, true);
   if (slug === 'none') return and(eq(tasks.assignedToUser, false), isNull(tasks.agentId));
   return eq(agents.slug, slug);
+}
+
+function sprintFilter(ref: string): SQL | undefined {
+  if (ref === 'none') return isNull(tasks.sprintId);
+  if (ref === 'active') return eq(sprints.status, 'active');
+  if (ref === 'next') return eq(sprints.status, 'planned');
+  return eq(sql`${sprints.id}::text`, ref.toLowerCase());
 }
 
 const SORT_COLUMNS = {
@@ -134,6 +136,7 @@ export async function listTasks(
     );
   }
   if (query.assignee) filters.push(assigneeFilter(query.assignee));
+  if (query.sprint) filters.push(sprintFilter(query.sprint));
   if (query.q) {
     const pattern = `%${escapeLike(query.q)}%`;
     filters.push(
@@ -159,6 +162,7 @@ export async function listTasks(
     .innerJoin(statuses, eq(statuses.id, tasks.statusId))
     .innerJoin(boards, eq(boards.id, tasks.boardId))
     .leftJoin(agents, eq(agents.id, tasks.agentId))
+    .leftJoin(sprints, eq(sprints.id, tasks.sprintId))
     .where(where);
   const total = totals?.total ?? 0;
   const end = offset + rows.length;
@@ -232,7 +236,7 @@ export async function createTask(
     const board = await getBoard(tx, principal, input.board, 'write', { lock: true });
     if (board.archivedAt) throw conflict('board_archived', 'The board is archived');
     const all = await boardStatuses(tx, board.id);
-    const status = input.status ? resolveStatus(all, input.status) : all[0]!;
+    const placement = await placeTask(tx, board, all, null, input);
     const { assignedToUser, agentId } = await resolveAssignee(tx, input.assignee);
     const number = board.lastTaskNumber + 1;
     await tx.update(boards).set({ lastTaskNumber: number }).where(eq(boards.id, board.id));
@@ -249,8 +253,8 @@ export async function createTask(
         agentId,
         rank: await rankAtEnd(tx, board.id),
         createdBy: principal.actor,
-        ...statusPatch({ startedAt: null, doneAt: null }, status),
-        statusId: status.id,
+        statusId: all[0]!.id,
+        ...placement.patch,
       })
       .returning();
     await setLabels(tx, board.id, task!.id, input.labels);
@@ -310,20 +314,15 @@ export async function updateTask(
       if (before.join('\n') !== after.join('\n'))
         changes.push({ field: 'labels', from: before, to: after });
     }
-    let transition;
-    if (input.status !== undefined) {
-      const all = await boardStatuses(tx, board.id);
-      const to = resolveStatus(all, input.status);
-      if (to.id !== task.statusId) {
-        const from = all.find((status) => status.id === task.statusId)!;
-        Object.assign(patch, statusPatch(task, to));
-        changes.push({ field: 'status', from: from.name, to: to.name });
-        transition = { from, to };
-      }
-    }
+    const all = await boardStatuses(tx, board.id);
+    const placement = await placeTask(tx, board, all, task, input);
+    Object.assign(patch, placement.patch);
+    changes.push(...placement.changes);
+    const { transition } = placement;
     if (changes.length > 0) {
-      const action = transition && changes.length === 1 ? 'moved' : 'updated';
-      await applyChange(tx, principal, { board, task, action, patch, changes, transition });
+      const onlyMoved = transition && changes.length === placement.changes.length;
+      const action = onlyMoved ? 'moved' : 'updated';
+      await applyChange(tx, principal, { task, action, patch, changes, transition });
     }
     return taskDetails(tx, task.id);
   });
@@ -341,19 +340,11 @@ export async function moveTask(
     const board = await lockBoard(tx, found.board.id);
     const { task } = await lockTask(tx, principal, key);
     const all = await boardStatuses(tx, board.id);
-    const from = all.find((status) => status.id === task.statusId)!;
-    const to = input.status ? resolveStatus(all, input.status) : from;
+    const placement = await placeTask(tx, board, all, task, input);
     const rank = await rankFor(tx, board, task, input);
-
-    if (to.id !== from.id) {
-      await applyChange(tx, principal, {
-        board,
-        task,
-        action: 'moved',
-        patch: { ...statusPatch(task, to), rank },
-        changes: [{ field: 'status', from: from.name, to: to.name }],
-        transition: { from, to },
-      });
+    if (placement.changes.length > 0) {
+      const patch = { ...placement.patch, rank };
+      await applyChange(tx, principal, { task, action: 'moved', ...placement, patch });
     } else {
       // Reordering alone is not worth an entry in the history nor a new version.
       await tx.update(tasks).set({ rank }).where(eq(tasks.id, task.id));
@@ -388,23 +379,17 @@ export async function claimTask(db: Db, principal: Principal, key: string): Prom
     // Repeating a claim is harmless: the agent may not have received the first answer.
     if (mine && to === from) return taskDetails(tx, task.id);
 
-    const patch: TaskPatch = { assignedToUser: !agentId, agentId: agentId ?? null };
-    const changes: Change[] = [];
+    const placement = await placeTask(tx, board, all, task, { status: to.id });
+    const changes = [...placement.changes];
     if (!mine) {
-      changes.push({ field: 'assignee', from: null, to: agentId ? actor.name : USER.name });
+      changes.unshift({ field: 'assignee', from: null, to: agentId ? actor.name : USER.name });
     }
-    if (to !== from) {
-      Object.assign(patch, statusPatch(task, to));
-      changes.push({ field: 'status', from: from.name, to: to.name });
-    }
-    const transition = to === from ? undefined : { from, to };
     await applyChange(tx, principal, {
-      board,
       task,
       action: 'claimed',
-      patch,
+      patch: { ...placement.patch, assignedToUser: !agentId, agentId: agentId ?? null },
       changes,
-      transition,
+      transition: placement.transition,
     });
     return taskDetails(tx, task.id);
   });
@@ -424,21 +409,15 @@ export async function releaseTask(db: Db, principal: Principal, key: string): Pr
     const from = all.find((status) => status.id === task.statusId)!;
     const to = from.category === 'in_progress' ? all.find((s) => s.category === 'todo')! : from;
     if (!holder && to === from) return taskDetails(tx, task.id);
-    const patch: TaskPatch = { assignedToUser: false, agentId: null };
-    const changes: Change[] = [];
-    if (holder) changes.push({ field: 'assignee', from: holder, to: null });
-    if (to !== from) {
-      Object.assign(patch, statusPatch(task, to));
-      changes.push({ field: 'status', from: from.name, to: to.name });
-    }
-    const transition = to === from ? undefined : { from, to };
+    const placement = await placeTask(tx, board, all, task, { status: to.id });
+    const changes = [...placement.changes];
+    if (holder) changes.unshift({ field: 'assignee', from: holder, to: null });
     await applyChange(tx, principal, {
-      board,
       task,
       action: 'released',
-      patch,
+      patch: { ...placement.patch, assignedToUser: false, agentId: null },
       changes,
-      transition,
+      transition: placement.transition,
     });
     return taskDetails(tx, task.id);
   });

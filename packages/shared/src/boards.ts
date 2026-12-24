@@ -73,6 +73,8 @@ const gitRef = z
     'Invalid git branch name',
   );
 
+export const SPRINT_CARRYOVERS = ['next_sprint', 'backlog'] as const;
+
 const boardSettings = {
   name,
   description: z.string().max(2000),
@@ -88,6 +90,15 @@ const boardSettings = {
     .refine((value) => value.includes('{key}') || value.includes('{number}'), 'Include {key}')
     .describe('Placeholders: {key}, {slug}, {board}, {number}'),
   timezone,
+  sprintsEnabled: z.boolean(),
+  sprintCarryover: z
+    .enum(SPRINT_CARRYOVERS)
+    .describe('Where unfinished tasks go when a sprint closes'),
+  sprintStartDay: z.number().int().min(1).max(7).describe('ISO weekday: 1 is Monday'),
+  sprintStartTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM')
+    .describe('In the time zone of the board'),
 };
 
 export const boardKeySchema = z
@@ -104,6 +115,10 @@ export const boardCreateSchema = z.object({
   defaultBranch: boardSettings.defaultBranch.default('main'),
   branchTemplate: boardSettings.branchTemplate.default('task/{key}-{slug}'),
   timezone: boardSettings.timezone.default('Atlantic/Canary'),
+  sprintsEnabled: boardSettings.sprintsEnabled.default(true),
+  sprintCarryover: boardSettings.sprintCarryover.default('next_sprint'),
+  sprintStartDay: boardSettings.sprintStartDay.default(1),
+  sprintStartTime: boardSettings.sprintStartTime.default('00:00'),
 });
 export type BoardCreate = z.input<typeof boardCreateSchema>;
 export const boardUpdateSchema = z.object({ ...boardSettings, archived: z.boolean() }).partial();
@@ -121,6 +136,10 @@ export const boardSummarySchema = z
     defaultBranch: z.string(),
     branchTemplate: z.string(),
     timezone: z.string(),
+    sprintsEnabled: z.boolean(),
+    sprintCarryover: z.enum(SPRINT_CARRYOVERS),
+    sprintStartDay: z.number().int(),
+    sprintStartTime: z.string(),
     archived: z.boolean(),
     openTasks: z.number().int(),
     createdAt: isoDate,
