@@ -5,6 +5,7 @@ import { activity, type Change, tasks } from '../db/schema.ts';
 import type { Principal } from '../lib/access.ts';
 import type { BoardRow, StatusRow } from './boards.ts';
 import { emit } from './events.ts';
+import { notifyReview } from './notifications.ts';
 import { placeTask } from './placement.ts';
 import { taskDetails } from './task-view.ts';
 
@@ -33,6 +34,7 @@ export async function applyChange(tx: Tx, principal: Principal, change: TaskChan
   const details = await taskDetails(tx, task.id);
   const base = { boardId: task.boardId, task: details };
   if (transition) {
+    await notifyReview(tx, principal, details, transition.from.category);
     await emit(tx, principal, { type: 'task.status_changed', ...base, ...transition });
   }
   const others = changes.filter((item) => item.field !== 'status');

@@ -4,6 +4,8 @@ import { loadConfig } from '../config.ts';
 import { createDb } from '../db/client.ts';
 import { workerHeartbeats } from '../db/schema.ts';
 import { deliverDue } from '../services/deliveries.ts';
+import { announceCleanups } from '../services/cleanup.ts';
+import { sendPending } from '../services/push.ts';
 import { rollOverDueSprints } from '../services/sprints.ts';
 import { configureLinks } from '../services/events.ts';
 import { purgeOldRows } from './retention.ts';
@@ -54,6 +56,8 @@ await Promise.all([
   every('heartbeat', 15_000, heartbeat),
   every('webhooks', 1_000, () => deliverDue(db, config, stop.signal)),
   every('sprints', 30_000, () => rollOverDueSprints(db)),
+  every('cleanup', 60_000, () => announceCleanups(db)),
+  every('push', 3_000, () => sendPending(db, config)),
   every('retention', 6 * 3_600_000, () => purgeOldRows(db)),
 ]);
 await pool.end();

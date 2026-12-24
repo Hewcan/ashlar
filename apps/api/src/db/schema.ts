@@ -1,10 +1,11 @@
 import { sql } from 'drizzle-orm';
-import type { Actor, SprintSummary, WebhookEvent } from '@ashlar/shared';
+import type { Actor, CleanupOutcome, SprintSummary, WebhookEvent } from '@ashlar/shared';
 import {
   type AnyPgColumn,
   boolean,
   check,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -71,6 +72,7 @@ export const activityAction = pgEnum('activity_action', [
   'commented',
   'claimed',
   'released',
+  'branch_cleaned',
 ]);
 
 /** Fractional index. Byte order is required, whatever the database locale is. */
@@ -103,6 +105,12 @@ export const boards = pgTable('boards', {
   sprintCarryover: sprintCarryover('sprint_carryover').notNull().default('next_sprint'),
   sprintStartDay: integer('sprint_start_day').notNull().default(1),
   sprintStartTime: text('sprint_start_time').notNull().default('00:00'),
+  cleanupEnabled: boolean('cleanup_enabled').notNull().default(true),
+  cleanupAfterDays: integer('cleanup_after_days').notNull().default(14),
+  cleanupDeleteUnmerged: boolean('cleanup_delete_unmerged').notNull().default(false),
+  cleanupTime: text('cleanup_time').notNull().default('03:00'),
+  /** Local date of the last daily cleanup check. */
+  cleanupCheckedOn: date('cleanup_checked_on'),
   archivedAt: at('archived_at'),
   createdAt: createdAt(),
 });
@@ -376,3 +384,34 @@ export const webhookDeliveries = pgTable(
     index('webhook_deliveries_board_idx').on(t.boardId, t.createdAt),
   ],
 );
+
+export const branchCleanups = pgTable(
+  'branch_cleanups',
+  {
+    id: id(),
+    taskId: taskId(),
+    branch: text('branch').notNull(),
+    local: text('local').$type<CleanupOutcome>().notNull(),
+    remote: text('remote').$type<CleanupOutcome>().notNull(),
+    reason: text('reason'),
+    actor: actor('actor'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('branch_cleanups_task_idx').on(t.taskId, t.createdAt)],
+);
+
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  endpoint: text('endpoint').primaryKey(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: createdAt(),
+});
+
+/** Outbox of push notifications. The worker deletes each row when it sends it. */
+export const notifications = pgTable('notifications', {
+  id: id(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  url: text('url').notNull(),
+  createdAt: createdAt(),
+});

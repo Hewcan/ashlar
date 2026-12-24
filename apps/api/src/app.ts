@@ -18,6 +18,8 @@ import {
 } from 'fastify-type-provider-zod';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Problem } from '@ashlar/shared';
+import { cleanupRoutes } from './routes/cleanup.ts';
+import { pushRoutes } from './routes/push.ts';
 import { sprintRoutes } from './routes/sprints.ts';
 import { webhookRoutes } from './routes/webhooks.ts';
 import type { Config } from './config.ts';
@@ -102,6 +104,7 @@ export async function buildApp(deps: AppDeps, surface: Surface): Promise<App> {
       async (api) => {
         await api.register(authRoutes, deps);
         await api.register(apiKeyRoutes, deps);
+        await api.register(pushRoutes, deps);
         await api.register(coreRoutes, deps);
       },
       { prefix: '/api/v1' },
@@ -123,6 +126,7 @@ async function coreRoutes(app: App, deps: AppDeps): Promise<void> {
   await app.register(boardRoutes, deps);
   await app.register(taskRoutes, deps);
   await app.register(sprintRoutes, deps);
+  await app.register(cleanupRoutes, deps);
   await app.register(webhookRoutes, deps);
 }
 

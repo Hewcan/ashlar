@@ -1,6 +1,9 @@
 import {
   type Board,
   type BoardSummary,
+  type CleanupItem,
+  type CleanupResult,
+  cleanupResultInputSchema,
   type Comment,
   type Identity,
   type Sprint,
@@ -285,6 +288,30 @@ export function buildServer(client: AshlarClient): McpServer {
         await client.get<SprintSummary>(`${path}/${encodeURIComponent(input.sprint)}`),
       );
     },
+  );
+
+  server.registerTool(
+    'list_branch_cleanup',
+    {
+      ...readOnly,
+      description:
+        'Branches of finished tasks waiting to be cleaned up. Follow "action": "delete"; ' +
+        '"verify" means delete it only if you check that it is merged; "report_only" means ' +
+        'never delete it.',
+      inputSchema: z.object({ board: board.optional() }),
+    },
+    async (input) => respond(await client.get<CleanupItem[]>(`/cleanup/due${queryOf(input)}`)),
+  );
+
+  server.registerTool(
+    'report_branch_cleanup',
+    {
+      ...writes,
+      description: 'Record what happened with the branch of a finished task.',
+      inputSchema: cleanupResultInputSchema.extend({ task }),
+    },
+    async ({ task: key, ...result }) =>
+      respond(await client.post<CleanupResult>(`${pathOf(key)}/cleanup-result`, result)),
   );
 
   return server;

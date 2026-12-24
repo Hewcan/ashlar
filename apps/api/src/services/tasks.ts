@@ -44,6 +44,7 @@ import { badRequest, conflict, forbidden, notFound } from '../lib/errors.ts';
 import { type BoardRow, boardStatuses, findAgent, getBoard, lockBoard } from './boards.ts';
 import { emit } from './events.ts';
 import { selectTasks, taskDetails, toSummary, USER } from './task-view.ts';
+import { notifyReview } from './notifications.ts';
 import { placeTask } from './placement.ts';
 import { applyChange, type TaskPatch, type TaskRow } from './task-changes.ts';
 
@@ -262,6 +263,7 @@ export async function createTask(
       .insert(activity)
       .values({ taskId: task!.id, actor: principal.actor, action: 'created', changes: [] });
     const details = await taskDetails(tx, task!.id);
+    await notifyReview(tx, principal, details);
     await emit(tx, principal, { type: 'task.created', boardId: board.id, task: details });
     return details;
   });

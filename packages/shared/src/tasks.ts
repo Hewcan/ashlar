@@ -186,6 +186,7 @@ export const ACTIVITY_ACTIONS = [
   'commented',
   'claimed',
   'released',
+  'branch_cleaned',
 ] as const;
 export const activitySchema = z
   .object({

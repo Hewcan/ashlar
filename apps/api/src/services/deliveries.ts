@@ -4,6 +4,7 @@ import type { Db } from '../db/client.ts';
 import { webhookDeliveries, webhooks } from '../db/schema.ts';
 import { decrypt, signPayload } from '../lib/crypto.ts';
 import { allowedHosts, isAllowed, type OutboundResult, post } from '../lib/outbound.ts';
+import { notifyWebhookFailure } from './notifications.ts';
 
 export const MAX_ATTEMPTS = 8;
 const BATCH = 10;
@@ -35,7 +36,12 @@ async function takeBatch(db: Db) {
 
 async function attempt(db: Db, config: Config, id: string): Promise<void> {
   const [row] = await db
-    .select({ delivery: webhookDeliveries, url: webhooks.url, secret: webhooks.secret })
+    .select({
+      delivery: webhookDeliveries,
+      url: webhooks.url,
+      name: webhooks.name,
+      secret: webhooks.secret,
+    })
     .from(webhookDeliveries)
     .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
     .where(eq(webhookDeliveries.id, id));
@@ -68,7 +74,7 @@ async function attempt(db: Db, config: Config, id: string): Promise<void> {
     : delivery.attempts >= MAX_ATTEMPTS
       ? 'failed'
       : 'pending';
-  await db
+  const [saved] = await db
     .update(webhookDeliveries)
     .set({
       status,
@@ -79,7 +85,11 @@ async function attempt(db: Db, config: Config, id: string): Promise<void> {
       durationMs: result.durationMs,
       deliveredAt: status === 'delivered' ? new Date(now) : null,
     })
-    .where(and(eq(webhookDeliveries.id, id), eq(webhookDeliveries.attempts, delivery.attempts)));
+    .where(and(eq(webhookDeliveries.id, id), eq(webhookDeliveries.attempts, delivery.attempts)))
+    .returning({ id: webhookDeliveries.id });
+  if (saved && status === 'failed') {
+    await notifyWebhookFailure(db, delivery.boardId, { name: row.name, event: delivery.event });
+  }
 }
 
 /** Sends everything that is due. Several workers can run it at once without duplicating work. */

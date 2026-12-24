@@ -70,3 +70,25 @@ Duplicados: `409 board_key_taken`, `409 name_taken`. Referencias desconocidas: `
 - `Task.sprint` es `{ id, name, status } | null`. `POST /tasks`, `PATCH /tasks/:key` y `POST /tasks/:key/move` aceptan `sprint`: `"active"`, `"next"`, un id abierto o `null` (backlog). `move` permite `sprint` junto a `before`/`after`.
 - Con sprints activados, una tarea está en un estado de categoría backlog si y solo si no tiene sprint. Cambiar uno arrastra el otro: entrar en un sprint la pasa al primer estado «por hacer»; salir, al backlog; salir del estado backlog la mete en el sprint activo.
 - Errores: `400 unknown_sprint`, `400 sprints_disabled`.
+
+## Limpieza de ramas
+
+| Método y ruta                     | Entrada                    | Respuesta                                 |
+| --------------------------------- | -------------------------- | ----------------------------------------- |
+| `GET /cleanup/due`                | query `board` opcional     | `CleanupItem[]`                           |
+| `GET /cleanup/results`            | query `board`, `limit`     | `CleanupResult[]` (recientes primero)     |
+| `POST /tasks/:key/cleanup-result` | `cleanupResultInputSchema` | `201 CleanupResult`; `409 branch_changed` |
+
+`Board` añade `cleanupEnabled`, `cleanupAfterDays`, `cleanupDeleteUnmerged` y `cleanupTime`. El historial añade la acción `branch_cleaned` con los campos `localBranch`, `remoteBranch` (`to`: `deleted`, `not_found`, `skipped`, `failed`) y `cleanupReason`.
+
+## Notificaciones (solo web)
+
+| Método y ruta                       | Entrada                                                | Respuesta                            |
+| ----------------------------------- | ------------------------------------------------------ | ------------------------------------ |
+| `GET /notifications`                |                                                        | `PushConfig`                         |
+| `PUT /notifications/settings`       | `notificationSettingsSchema`                           | `NotificationSettings`               |
+| `POST /notifications/subscriptions` | `pushSubscriptionSchema` (`PushSubscription.toJSON()`) | `{ ok }`; `400 unknown_push_service` |
+| `POST /notifications/unsubscribe`   | `{ endpoint }`                                         | `{ ok }`                             |
+| `POST /notifications/test`          |                                                        | `{ ok }` (llega en unos segundos)    |
+
+El push llega al service worker como JSON `{ title, body, url }`, con `url` relativa.

@@ -29,7 +29,13 @@ AGENT_PORT=3101
 
 Comprobaciones: `npm run typecheck`, `npm run lint`, `npm test` (necesita `db:up`).
 
-Agentes y MCP: [docs/agents.md](docs/agents.md). Webhooks y n8n: [docs/webhooks.md](docs/webhooks.md).
+## Documentación
+
+- [Desplegar, actualizar y hacer copias](docs/deploy.md)
+- [Conectar agentes y MCP](docs/agents.md)
+- [Webhooks y n8n](docs/webhooks.md)
+- [Limpieza de ramas](docs/branch-cleanup.md)
+- [Contrato de la API](docs/api-contract.md)
 
 ## Despliegue
 
@@ -38,4 +44,4 @@ cp .env.example .env   # rellena los valores
 deploy/deploy.sh
 ```
 
-El script comprueba la configuración, construye la imagen, aplica las migraciones y arranca los servicios. Para recuperar el acceso: `docker compose -f deploy/compose.yml --env-file .env exec api node dist/reset-password.js`.
+El script comprueba la configuración, construye la imagen, aplica las migraciones y arranca los servicios. Detalles en [docs/deploy.md](docs/deploy.md).
