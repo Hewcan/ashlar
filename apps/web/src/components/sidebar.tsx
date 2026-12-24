@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
 import {
+  GitBranch,
   Inbox,
   LayoutGrid,
   List,
@@ -19,6 +20,7 @@ const BOARD_TABS = [
   { to: '/b/$key/lista', label: 'Lista', icon: List },
   { to: '/b/$key/backlog', label: 'Backlog', icon: Inbox },
   { to: '/b/$key/sprint', label: 'Sprint', icon: Timer },
+  { to: '/b/$key/ramas', label: 'Ramas', icon: GitBranch },
   { to: '/b/$key/webhooks', label: 'Webhooks', icon: Webhook },
   { to: '/b/$key/ajustes', label: 'Ajustes', icon: Settings },
 ] as const;

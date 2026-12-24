@@ -1,4 +1,4 @@
-import { formatDate } from '../../lib/text.ts';
+import { formatDate, formatShortDate } from '../../lib/text.ts';
 import { nextSort } from '../../lib/list.ts';
 import type { ListSearch, ListSort } from '../../lib/list.ts';
 import { AssigneeSelect, PrioritySelect, StatusSelect } from './cells.tsx';
@@ -12,7 +12,7 @@ const COLUMNS: [string, ListSort?][] = [
   ['Etiquetas'],
   ['Responsable'],
   ['Sprint'],
-  ['Estimación'],
+  ['Est.'],
   ['Actualizada', 'updatedAt'],
 ];
 
@@ -36,9 +36,10 @@ export function TaskTable({
   onSort: (next: ListSearch) => void;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-      <table className="w-full text-left">
-        <thead>
+    // Bounded height keeps the horizontal scrollbar on screen when the columns do not fit.
+    <div className="relative max-h-[calc(100dvh-13rem)] overflow-auto rounded-xl border border-border bg-surface [scrollbar-color:var(--text-muted)_transparent] [scrollbar-width:thin]">
+      <table className="w-full text-left [&_select]:!border-transparent [&_select]:!bg-transparent [&_select]:!px-0.5 [&_select:focus]:!border-border [&_select:focus]:!bg-bg [&_select:hover]:!border-border [&_select:hover]:!bg-bg">
+        <thead className="sticky top-0 z-10 bg-surface">
           <tr className="border-b border-border">
             {COLUMNS.map(([label, column]) => {
               const sorted = column && search.sort === column;
@@ -47,7 +48,8 @@ export function TaskTable({
                 <th
                   key={label}
                   aria-sort={sorted ? (descending ? 'descending' : 'ascending') : undefined}
-                  className="px-2 py-1 font-medium whitespace-nowrap"
+                  title={label === 'Est.' ? 'Estimación' : undefined}
+                  className="px-1.5 py-1 font-medium whitespace-nowrap"
                 >
                   {column ? (
                     <button
@@ -68,24 +70,29 @@ export function TaskTable({
         <tbody>
           {rows.map((row) => (
             <tr key={row.task.id} className="border-b border-border last:border-0">
-              <td className="px-2 py-1 whitespace-nowrap text-muted">{row.task.key}</td>
-              <td className="min-w-52 px-2 py-1">
+              <td className="px-1.5 py-1 whitespace-nowrap text-muted">{row.task.key}</td>
+              <td className="min-w-40 px-1.5 py-1">
                 <TitleButton {...row} />
               </td>
-              <td className="px-2 py-1">
+              <td className="px-1.5 py-1 [&_select]:!w-28">
                 <StatusSelect {...row} />
               </td>
-              <td className="px-2 py-1">
+              <td className="px-1.5 py-1 [&_select]:!w-22">
                 <PrioritySelect {...row} />
               </td>
-              <td className="max-w-40 px-2 py-1">{labelsText(row)}</td>
-              <td className="px-2 py-1">
+              <td className="max-w-28 px-1.5 py-1 break-words">{labelsText(row)}</td>
+              <td className="px-1.5 py-1 [&_select]:!w-32">
                 <AssigneeSelect {...row} />
               </td>
-              <td className="px-2 py-1 whitespace-nowrap">{row.task.sprint?.name}</td>
-              <td className="px-2 py-1">{row.task.estimate}</td>
-              <td className="px-2 py-1 text-xs whitespace-nowrap text-muted">
-                {formatDate(row.task.updatedAt)}
+              <td className="px-1.5 py-1 whitespace-nowrap" title={row.task.sprint?.name}>
+                {row.task.sprint?.name.replace(/^Sprint /, '')}
+              </td>
+              <td className="px-1.5 py-1">{row.task.estimate}</td>
+              <td
+                className="px-1.5 py-1 text-xs whitespace-nowrap text-muted"
+                title={formatDate(row.task.updatedAt)}
+              >
+                {formatShortDate(row.task.updatedAt)}
               </td>
             </tr>
           ))}

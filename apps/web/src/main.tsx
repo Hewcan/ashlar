@@ -12,3 +12,11 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 );
+
+// Only in production: in development it would get in the way of hot reloading.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    // The app works without it (no offline page or notifications).
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  });
+}

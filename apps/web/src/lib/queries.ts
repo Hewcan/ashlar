@@ -4,9 +4,12 @@ import type {
   ApiKey,
   Board,
   BoardSummary,
+  CleanupItem,
+  CleanupResult,
   Comment,
   Delivery,
   DeliveryDetail,
+  PushConfig,
   Sprint,
   SprintSummary,
   Task,
@@ -129,6 +132,23 @@ export const sprintQuery = (board: string, ref: string) =>
     queryKey: [...keys.sprints(board), ref],
     queryFn: () => api<SprintSummary>(`/boards/${board}/sprints/${ref}`),
   });
+
+export const cleanupDueQuery = (board: string) =>
+  queryOptions({
+    queryKey: ['cleanup', board, 'due'],
+    queryFn: () => api<CleanupItem[]>(`/cleanup/due?board=${board}`),
+  });
+
+export const cleanupResultsQuery = (board: string) =>
+  queryOptions({
+    queryKey: ['cleanup', board, 'results'],
+    queryFn: () => api<CleanupResult[]>(`/cleanup/results?board=${board}&limit=100`),
+  });
+
+export const pushConfigQuery = queryOptions({
+  queryKey: ['notifications'],
+  queryFn: () => api<PushConfig>('/notifications'),
+});
 
 interface Request {
   path: string;

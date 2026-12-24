@@ -4,6 +4,7 @@ import { useParams } from '@tanstack/react-router';
 import type { FormEvent } from 'react';
 import { BoardFields, DescriptionField, readBoardFields } from '../components/board-fields.tsx';
 import { ArchiveSettings } from '../components/settings/archive.tsx';
+import { CleanupSettings } from '../components/settings/cleanup.tsx';
 import { LabelSettings } from '../components/settings/labels.tsx';
 import { SprintSettings } from '../components/settings/sprints.tsx';
 import { StatusSettings } from '../components/settings/statuses.tsx';
@@ -68,6 +69,7 @@ export function BoardSettingsPage() {
         <div key={board.data.id} className="space-y-8">
           <GeneralSettings board={board.data} />
           <SprintSettings board={board.data} />
+          <CleanupSettings board={board.data} />
           <StatusSettings board={board.data} />
           <LabelSettings board={board.data} />
           <ArchiveSettings board={board.data} />

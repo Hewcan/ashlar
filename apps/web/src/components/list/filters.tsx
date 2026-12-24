@@ -48,8 +48,11 @@ export function ListFilters({
   agents,
   sprints,
   onChange,
+  collapsed,
 }: {
   search: ListSearch;
+  /** Small screens: everything but the search box goes into a disclosure. */
+  collapsed: boolean;
   board: Board;
   agents: Agent[];
   sprints: Sprint[];
@@ -82,25 +85,37 @@ export function ListFilters({
     ],
   ];
 
+  const active = filters.filter(([name]) => search[name]).length;
+  const selects = filters.map(([name, any, options]) => (
+    <Select
+      key={name}
+      aria-label={`Filtrar: ${any}`}
+      className={collapsed ? '' : '!w-auto max-w-full'}
+      value={search[name] ?? ''}
+      onChange={(event) => onChange({ [name]: event.target.value })}
+    >
+      <option value="">{any}</option>
+      {options.map(([value, label]) => (
+        <option key={value} value={value}>
+          {label}
+        </option>
+      ))}
+    </Select>
+  ));
+
   return (
     <search className="flex flex-wrap gap-2">
       <SearchText value={search.q ?? ''} onChange={(q) => onChange({ q })} />
-      {filters.map(([name, any, options]) => (
-        <Select
-          key={name}
-          aria-label={`Filtrar: ${any}`}
-          className="!w-auto max-w-full"
-          value={search[name] ?? ''}
-          onChange={(event) => onChange({ [name]: event.target.value })}
-        >
-          <option value="">{any}</option>
-          {options.map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
-        </Select>
-      ))}
+      {collapsed ? (
+        <details className="w-full">
+          <summary className="flex min-h-9 cursor-pointer items-center rounded-lg border border-border bg-surface px-3">
+            Filtros{active > 0 && ` (${active})`}
+          </summary>
+          <div className="mt-2 space-y-2">{selects}</div>
+        </details>
+      ) : (
+        selects
+      )}
     </search>
   );
 }

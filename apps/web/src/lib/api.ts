@@ -31,6 +31,8 @@ const MESSAGES: Record<string, string> = {
   unknown_sprint: 'El sprint no existe o ya está cerrado.',
   sprints_disabled: 'Los sprints están desactivados en este tablero.',
   board_archived: 'El tablero está archivado.',
+  branch_changed: 'La rama de la tarea ha cambiado. Recarga y vuelve a intentarlo.',
+  unknown_push_service: 'El servicio de notificaciones de este navegador no está admitido.',
   unknown_task: 'La tarea de referencia ya no existe.',
 };
 

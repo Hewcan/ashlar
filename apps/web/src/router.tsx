@@ -83,6 +83,12 @@ const webhooks = createRoute({
   component: lazyRouteComponent(() => import('./pages/webhooks.tsx'), 'WebhooksPage'),
 });
 
+const branches = createRoute({
+  getParentRoute: () => shell,
+  path: '/b/$key/ramas',
+  component: lazyRouteComponent(() => import('./pages/branches.tsx'), 'BranchesPage'),
+});
+
 const list = createRoute({
   getParentRoute: () => shell,
   path: '/b/$key/lista',
@@ -112,7 +118,17 @@ const settings = createRoute({
 export const router = createRouter({
   routeTree: root.addChildren([
     login,
-    shell.addChildren([home, settings, board, list, backlog, sprint, boardSettings, webhooks]),
+    shell.addChildren([
+      home,
+      settings,
+      board,
+      list,
+      backlog,
+      sprint,
+      boardSettings,
+      webhooks,
+      branches,
+    ]),
   ]),
   context: { queryClient },
   defaultPreload: 'intent',

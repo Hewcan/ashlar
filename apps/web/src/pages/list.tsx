@@ -102,6 +102,7 @@ function ListView({ boardKey }: { boardKey: string }) {
       {board.data && (
         <ListFilters
           search={filters}
+          collapsed={!wide}
           board={board.data}
           agents={agents.data ?? []}
           sprints={sprints.data ?? []}

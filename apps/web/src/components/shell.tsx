@@ -23,6 +23,9 @@ export function Shell() {
   const [creating, setCreating] = useState(false);
 
   async function logout() {
+    // Notifications show task titles: a device without session must not receive them.
+    // Loaded on demand, and never an obstacle to leaving.
+    await import('../lib/push.ts').then(({ leaveDevice }) => leaveDevice()).catch(() => {});
     await api('/auth/logout', 'POST');
     queryClient.clear();
     queryClient.setQueryData(sessionQuery.queryKey, null);

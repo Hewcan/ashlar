@@ -51,6 +51,8 @@ El mismo archivo sirve MCP por HTTP en local con `--http --port 3333`.
 4. `comment_task` para avances y `move_task` a «Por revisar» al terminar.
 5. `release_task` si no la va a acabar.
 
+Otras herramientas: `list_sprints` y `get_sprint` para la planificación; `list_branch_cleanup` y `report_branch_cleanup` para las [ramas ya terminadas](branch-cleanup.md).
+
 ## REST
 
 La misma API sin MCP. El esquema OpenAPI está en `/openapi.json` y la documentación interactiva en `/docs` del puerto web.

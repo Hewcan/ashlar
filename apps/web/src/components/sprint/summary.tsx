@@ -13,7 +13,7 @@ function Progress({ label, done, total }: { label: string; done: number; total: 
       </span>
       <progress
         aria-label={`${label}: ${done} de ${total} finalizadas`}
-        className="h-3 w-full accent-accent"
+        className="progress"
         value={done}
         max={total || 1}
       />
