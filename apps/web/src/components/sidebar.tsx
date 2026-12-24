@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from '@tanstack/react-router';
-import { LayoutGrid, Plus, Settings, SlidersHorizontal, SquareKanban } from 'lucide-react';
+import { LayoutGrid, Plus, Settings, SlidersHorizontal, SquareKanban, Webhook } from 'lucide-react';
 import { boardsQuery } from '../lib/queries.ts';
 
 // New views (list, backlog, sprint) only need an entry here.
 const BOARD_TABS = [
   { to: '/b/$key', label: 'Tablero', icon: SquareKanban },
+  { to: '/b/$key/webhooks', label: 'Webhooks', icon: Webhook },
   { to: '/b/$key/ajustes', label: 'Ajustes', icon: Settings },
 ] as const;
 

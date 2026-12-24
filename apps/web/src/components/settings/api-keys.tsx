@@ -1,11 +1,12 @@
 import type { ApiKey, ApiKeySecret, Scope } from '@ashlar/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Copy, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
 import { agentsQuery, apiKeysQuery, boardsQuery, useApiMutation } from '../../lib/queries.ts';
 import { formatDate } from '../../lib/text.ts';
+import { SecretDialog } from '../secret-dialog.tsx';
 import { Button, ConfirmDialog, Dialog, ErrorText, Field, Input, Select } from '../ui.tsx';
 
 const SCOPE_LABELS: Record<Scope, string> = {
@@ -117,27 +118,6 @@ function KeyForm({
           {current ? 'Guardar' : 'Crear API key'}
         </Button>
       </form>
-    </Dialog>
-  );
-}
-
-function SecretDialog({ secret, onClose }: { secret: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <Dialog title="Guarda esta API key" onClose={onClose}>
-      <p>Solo se muestra ahora. Si la pierdes, tendrás que rotarla.</p>
-      <Input
-        readOnly
-        value={secret}
-        aria-label="API key"
-        onFocus={(event) => event.target.select()}
-      />
-      <Button
-        variant="primary"
-        onClick={() => void navigator.clipboard.writeText(secret).then(() => setCopied(true))}
-      >
-        <Copy size={16} aria-hidden /> {copied ? 'Copiada' : 'Copiar'}
-      </Button>
     </Dialog>
   );
 }
@@ -257,7 +237,16 @@ export function ApiKeys() {
           <p>Quien la use perderá el acceso al momento. No se puede deshacer.</p>
         </ConfirmDialog>
       )}
-      {secret && <SecretDialog secret={secret} onClose={() => setSecret(null)} />}
+      {secret && (
+        <SecretDialog
+          title="Guarda esta API key"
+          label="API key"
+          secret={secret}
+          onClose={() => setSecret(null)}
+        >
+          <p>Solo se muestra ahora. Si la pierdes, tendrás que rotarla.</p>
+        </SecretDialog>
+      )}
     </section>
   );
 }

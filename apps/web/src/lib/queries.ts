@@ -5,11 +5,20 @@ import type {
   Board,
   BoardSummary,
   Comment,
+  Delivery,
+  DeliveryDetail,
   Task,
   TaskPage,
   TaskSummary,
+  Webhook,
+  WebhookConfig,
 } from '@ashlar/shared';
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { api } from './api.ts';
 
 export const POLL_MS = 10_000;
@@ -70,6 +79,40 @@ export const apiKeysQuery = queryOptions({
   queryKey: ['api-keys'],
   queryFn: () => api<ApiKey[]>('/api-keys'),
 });
+
+export const webhookConfigQuery = queryOptions({
+  queryKey: ['webhook-config'],
+  queryFn: () => api<WebhookConfig>('/webhook-config'),
+});
+
+export const webhooksQuery = (board: string) =>
+  queryOptions({
+    queryKey: ['webhooks', board],
+    queryFn: () => api<Webhook[]>(`/boards/${board}/webhooks`),
+  });
+
+export const DELIVERY_PAGE = 50;
+
+export const deliveriesQuery = (board: string, filters: { webhook: string; status: string }) =>
+  infiniteQueryOptions({
+    queryKey: ['deliveries', board, filters],
+    queryFn: ({ pageParam }) => {
+      const query = new URLSearchParams({ limit: String(DELIVERY_PAGE) });
+      if (filters.webhook) query.set('webhook', filters.webhook);
+      if (filters.status) query.set('status', filters.status);
+      if (pageParam) query.set('before', pageParam);
+      return api<Delivery[]>(`/boards/${board}/deliveries?${query}`);
+    },
+    initialPageParam: '',
+    getNextPageParam: (page) =>
+      page.length === DELIVERY_PAGE ? page.at(-1)!.createdAt : undefined,
+  });
+
+export const deliveryQuery = (board: string, id: string) =>
+  queryOptions({
+    queryKey: ['delivery', board, id],
+    queryFn: () => api<DeliveryDetail>(`/boards/${board}/deliveries/${id}`),
+  });
 
 interface Request {
   path: string;

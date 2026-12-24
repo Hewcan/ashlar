@@ -25,6 +25,9 @@ const MESSAGES: Record<string, string> = {
   not_claimable: 'La tarea ya está en revisión o finalizada.',
   key_revoked: 'La API key está revocada.',
   no_access: 'Da acceso al menos a un tablero.',
+  url_not_allowed: 'El host no está en WEBHOOK_ALLOWED_HOSTS.',
+  unknown_label: 'La etiqueta ya no existe.',
+  unknown_api_key: 'La API key no existe.',
   unknown_task: 'La tarea de referencia ya no existe.',
 };
 

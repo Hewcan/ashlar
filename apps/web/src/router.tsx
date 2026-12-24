@@ -13,6 +13,7 @@ import { BoardPage } from './pages/board.tsx';
 import { HomePage } from './pages/home.tsx';
 import { LoginPage } from './pages/login.tsx';
 import { SettingsPage } from './pages/settings.tsx';
+import { WebhooksPage } from './pages/webhooks.tsx';
 
 /** The session can end at any time: go back to the login page and remember where we were. */
 function onError(error: unknown) {
@@ -79,6 +80,12 @@ const boardSettings = createRoute({
   component: BoardSettingsPage,
 });
 
+const webhooks = createRoute({
+  getParentRoute: () => shell,
+  path: '/b/$key/webhooks',
+  component: WebhooksPage,
+});
+
 const settings = createRoute({
   getParentRoute: () => shell,
   path: '/ajustes',
@@ -86,7 +93,10 @@ const settings = createRoute({
 });
 
 export const router = createRouter({
-  routeTree: root.addChildren([login, shell.addChildren([home, settings, board, boardSettings])]),
+  routeTree: root.addChildren([
+    login,
+    shell.addChildren([home, settings, board, boardSettings, webhooks]),
+  ]),
   context: { queryClient },
   defaultPreload: 'intent',
 });
