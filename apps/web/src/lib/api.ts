@@ -13,6 +13,15 @@ const MESSAGES: Record<string, string> = {
   validation_error: 'Revisa los datos: hay algún valor no válido.',
   not_found: 'No se ha encontrado.',
   network_error: 'No hay conexión con el servidor.',
+  version_conflict: 'La tarea ha cambiado mientras la editabas. Se ha recargado.',
+  board_not_archived: 'Archiva el tablero antes de borrarlo.',
+  status_has_tasks: 'El estado tiene tareas: elige a qué estado moverlas.',
+  last_status_of_category: 'Es el último estado de su categoría y no se puede quitar.',
+  board_key_taken: 'Ya hay un tablero con esa clave.',
+  name_taken: 'Ese nombre ya está en uso.',
+  unknown_status: 'El estado ya no existe.',
+  unknown_agent: 'El agente no existe.',
+  unknown_task: 'La tarea de referencia ya no existe.',
 };
 
 export function errorMessage(error: unknown): string {

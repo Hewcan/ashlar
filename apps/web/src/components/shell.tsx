@@ -1,15 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet, useNavigate } from '@tanstack/react-router';
-import { LogOut, Moon, Sun } from 'lucide-react';
+import { Link, Outlet, useNavigate, useSearch } from '@tanstack/react-router';
+import { LogOut, Menu, Moon, Sun } from 'lucide-react';
+import { useState } from 'react';
 import { api } from '../lib/api.ts';
 import { sessionQuery } from '../lib/session.ts';
 import { setTheme, useTheme } from '../lib/theme.ts';
-import { Button, Logo } from './ui.tsx';
+import { NewBoardDialog } from './new-board-dialog.tsx';
+import { Sidebar } from './sidebar.tsx';
+import { TaskDialog } from './task/task-dialog.tsx';
+import { Button, Dialog, Logo } from './ui.tsx';
 
 export function Shell() {
   const theme = useTheme();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const { task } = useSearch({ strict: false });
+  const [drawer, setDrawer] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   async function logout() {
     await api('/auth/logout', 'POST');
@@ -22,6 +29,14 @@ export function Shell() {
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex items-center gap-2 border-b border-border bg-surface px-4 py-2">
+        <Button
+          variant="ghost"
+          className="md:hidden"
+          aria-label="Abrir menú"
+          onClick={() => setDrawer(true)}
+        >
+          <Menu size={18} />
+        </Button>
         <Link to="/" aria-label="Inicio" className="mr-auto">
           <Logo />
         </Link>
@@ -37,7 +52,31 @@ export function Shell() {
           <LogOut size={18} /> <span className="hidden sm:inline">Salir</span>
         </Button>
       </header>
-      <Outlet />
+      <div className="flex flex-1">
+        <aside className="hidden w-56 shrink-0 border-r border-border p-3 md:block">
+          <Sidebar onNewBoard={() => setCreating(true)} />
+        </aside>
+        <div className="min-w-0 flex-1">
+          <Outlet />
+        </div>
+      </div>
+      {drawer && (
+        <Dialog
+          title="Menú"
+          onClose={() => setDrawer(false)}
+          className="!m-0 !h-dvh !max-h-dvh w-72 !rounded-none"
+        >
+          <Sidebar
+            onNavigate={() => setDrawer(false)}
+            onNewBoard={() => {
+              setDrawer(false);
+              setCreating(true);
+            }}
+          />
+        </Dialog>
+      )}
+      {creating && <NewBoardDialog onClose={() => setCreating(false)} />}
+      {task && <TaskDialog key={task} taskKey={task} />}
     </div>
   );
 }

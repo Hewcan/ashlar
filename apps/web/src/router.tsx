@@ -8,6 +8,9 @@ import {
 import { Shell } from './components/shell.tsx';
 import { ApiError } from './lib/api.ts';
 import { sessionQuery } from './lib/session.ts';
+import { BoardSettingsPage } from './pages/board-settings.tsx';
+import { BoardPage } from './pages/board.tsx';
+import { HomePage } from './pages/home.tsx';
 import { LoginPage } from './pages/login.tsx';
 
 export const queryClient = new QueryClient({
@@ -29,6 +32,9 @@ const shell = createRoute({
   getParentRoute: () => root,
   id: 'shell',
   component: Shell,
+  // `?task=WEB-12` opens the task over whatever view is below.
+  validateSearch: (search: Record<string, unknown>): { task?: string } =>
+    typeof search.task === 'string' ? { task: search.task } : {},
   beforeLoad: async ({ context }) => {
     if (!(await context.queryClient.ensureQueryData(sessionQuery)))
       throw redirect({ to: '/login' });
@@ -38,11 +44,23 @@ const shell = createRoute({
 const home = createRoute({
   getParentRoute: () => shell,
   path: '/',
-  component: () => <main className="p-6 text-muted">Todavía no hay tableros.</main>,
+  component: HomePage,
+});
+
+const board = createRoute({
+  getParentRoute: () => shell,
+  path: '/b/$key',
+  component: BoardPage,
+});
+
+const boardSettings = createRoute({
+  getParentRoute: () => shell,
+  path: '/b/$key/ajustes',
+  component: BoardSettingsPage,
 });
 
 export const router = createRouter({
-  routeTree: root.addChildren([login, shell.addChildren([home])]),
+  routeTree: root.addChildren([login, shell.addChildren([home, board, boardSettings])]),
   context: { queryClient },
   defaultPreload: 'intent',
 });

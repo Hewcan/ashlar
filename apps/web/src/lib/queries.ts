@@ -1,0 +1,82 @@
+import type {
+  Activity,
+  Agent,
+  Board,
+  BoardSummary,
+  Comment,
+  Task,
+  TaskPage,
+  TaskSummary,
+} from '@ashlar/shared';
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { api } from './api.ts';
+
+export const POLL_MS = 10_000;
+
+export const keys = {
+  boards: ['boards'] as const,
+  board: (key: string) => ['board', key] as const,
+  tasks: (board: string) => ['tasks', board] as const,
+  task: (key: string) => ['task', key] as const,
+  comments: (key: string) => ['comments', key] as const,
+  activity: (key: string) => ['activity', key] as const,
+};
+
+export const boardsQuery = queryOptions({
+  queryKey: keys.boards,
+  queryFn: () => api<BoardSummary[]>('/boards'),
+});
+
+export const agentsQuery = queryOptions({
+  queryKey: ['agents'],
+  queryFn: () => api<Agent[]>('/agents'),
+});
+
+export const boardQuery = (key: string) =>
+  queryOptions({ queryKey: keys.board(key), queryFn: () => api<Board>(`/boards/${key}`) });
+
+async function fetchTasks(board: string): Promise<TaskSummary[]> {
+  const items: TaskSummary[] = [];
+  let cursor: string | null = null;
+  do {
+    const query = new URLSearchParams({ board, limit: '500', ...(cursor ? { cursor } : {}) });
+    const page: TaskPage = await api<TaskPage>(`/tasks?${query}`);
+    items.push(...page.items);
+    cursor = page.nextCursor;
+  } while (cursor);
+  return items;
+}
+
+export const tasksQuery = (board: string) =>
+  queryOptions({ queryKey: keys.tasks(board), queryFn: () => fetchTasks(board) });
+
+export const taskQuery = (key: string) =>
+  queryOptions({ queryKey: keys.task(key), queryFn: () => api<Task>(`/tasks/${key}`) });
+
+export const commentsQuery = (key: string) =>
+  queryOptions({
+    queryKey: keys.comments(key),
+    queryFn: () => api<Comment[]>(`/tasks/${key}/comments`),
+  });
+
+export const activityQuery = (key: string) =>
+  queryOptions({
+    queryKey: keys.activity(key),
+    queryFn: () => api<Activity[]>(`/tasks/${key}/activity`),
+  });
+
+interface Request {
+  path: string;
+  method: 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+}
+
+/** Plain write followed by a refetch of everything it may have changed. */
+export function useApiMutation<T = unknown>(invalidate: readonly (readonly string[])[]) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ path, method, body }: Request) => api<T>(path, method, body),
+    onSettled: () =>
+      Promise.all(invalidate.map((queryKey) => queryClient.invalidateQueries({ queryKey }))),
+  });
+}

@@ -1,0 +1,76 @@
+import type { Board, BoardUpdate } from '@ashlar/shared';
+import { useQuery } from '@tanstack/react-query';
+import { useParams } from '@tanstack/react-router';
+import type { FormEvent } from 'react';
+import { BoardFields, DescriptionField, readBoardFields } from '../components/board-fields.tsx';
+import { ArchiveSettings } from '../components/settings/archive.tsx';
+import { LabelSettings } from '../components/settings/labels.tsx';
+import { StatusSettings } from '../components/settings/statuses.tsx';
+import { Button, ErrorText, Field, Input, Select } from '../components/ui.tsx';
+import { errorMessage } from '../lib/api.ts';
+import { boardQuery, keys, useApiMutation } from '../lib/queries.ts';
+
+const TIME_ZONES = Intl.supportedValuesOf('timeZone');
+
+function GeneralSettings({ board }: { board: Board }) {
+  const save = useApiMutation([keys.board(board.key), keys.boards]);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const body: BoardUpdate = {
+      ...readBoardFields(data),
+      description: String(data.get('description')),
+      timezone: String(data.get('timezone')),
+    };
+    save.mutate({ path: `/boards/${board.key}`, method: 'PATCH', body });
+  }
+
+  return (
+    <form onSubmit={submit} onChange={() => save.isSuccess && save.reset()} className="space-y-4">
+      <h2 className="text-lg font-medium">Datos del tablero</h2>
+      <Field label="Clave" hint="No se puede cambiar.">
+        <Input value={board.key} readOnly />
+      </Field>
+      <Field label="Nombre">
+        <Input name="name" required maxLength={80} defaultValue={board.name} />
+      </Field>
+      <DescriptionField board={board} />
+      <BoardFields board={board} />
+      <Field label="Zona horaria">
+        <Select name="timezone" defaultValue={board.timezone}>
+          {[...new Set([board.timezone, ...TIME_ZONES])].map((zone) => (
+            <option key={zone}>{zone}</option>
+          ))}
+        </Select>
+      </Field>
+      <ErrorText>{save.error && errorMessage(save.error)}</ErrorText>
+      <div className="flex items-center gap-3">
+        <Button type="submit" variant="primary" disabled={save.isPending}>
+          Guardar cambios
+        </Button>
+        <output className="text-muted">{save.isSuccess && 'Guardado.'}</output>
+      </div>
+    </form>
+  );
+}
+
+export function BoardSettingsPage() {
+  const { key } = useParams({ from: '/shell/b/$key/ajustes' });
+  const board = useQuery(boardQuery(key));
+  return (
+    <main className="max-w-2xl space-y-8 p-4 sm:p-6">
+      <h1 className="text-xl font-medium break-words">Ajustes de {board.data?.name ?? key}</h1>
+      <ErrorText>{board.error && errorMessage(board.error)}</ErrorText>
+      {board.data && (
+        // Remounted per board so that uncontrolled fields do not keep old values.
+        <div key={board.data.id} className="space-y-8">
+          <GeneralSettings board={board.data} />
+          <StatusSettings board={board.data} />
+          <LabelSettings board={board.data} />
+          <ArchiveSettings board={board.data} />
+        </div>
+      )}
+    </main>
+  );
+}

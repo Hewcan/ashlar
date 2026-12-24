@@ -25,6 +25,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24.19.5",
     "esbuild": "^0.28.2",
     "oxlint": "^1.99.0",

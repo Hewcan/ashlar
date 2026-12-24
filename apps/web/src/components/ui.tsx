@@ -1,3 +1,5 @@
+import { X } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from 'react';
 
 const VARIANTS = {
@@ -62,5 +64,88 @@ export function Logo({ className = '' }: { className?: string }) {
       <img src="/favicon.svg" alt="" className="size-7" />
       <span className="text-xl font-medium tracking-tight">ashlar</span>
     </span>
+  );
+}
+
+export function Select({ className = '', ...props }: ComponentProps<'select'>) {
+  return <select className={`${inputClass} ${className}`} {...props} />;
+}
+
+export function Textarea({ className = '', ...props }: ComponentProps<'textarea'>) {
+  return <textarea className={`${inputClass} ${className}`} {...props} />;
+}
+
+/** Modal on a native <dialog>: focus handling and Escape come from the browser. */
+export function Dialog({
+  title,
+  onClose,
+  className = 'w-full max-w-lg',
+  children,
+}: {
+  title: ReactNode;
+  onClose: () => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={ref}
+      // Nested dialogs bubble these events through React, hence the target checks.
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        onClose();
+      }}
+      onClose={(event) => {
+        // StrictMode closes and reopens: only react when it stays closed.
+        if (event.target === event.currentTarget && !event.currentTarget.open) onClose();
+      }}
+      className={`m-auto max-h-[90dvh] overflow-y-auto rounded-2xl border border-border bg-surface p-0 text-text backdrop:bg-black/45 max-sm:max-w-[calc(100vw-1rem)] ${className}`}
+    >
+      <div className="space-y-4 p-4 sm:p-6">
+        <div className="flex items-start gap-2">
+          <h2 className="mr-auto min-w-0 text-lg font-medium">{title}</h2>
+          <Button variant="ghost" aria-label="Cerrar" onClick={onClose}>
+            <X size={18} />
+          </Button>
+        </div>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+export function ConfirmDialog({
+  title,
+  confirmLabel,
+  onConfirm,
+  onClose,
+  disabled,
+  children,
+}: {
+  title: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  onClose: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog title={title} onClose={onClose} className="w-full max-w-md">
+      {children}
+      <div className="flex justify-end gap-2">
+        <Button onClick={onClose}>Cancelar</Button>
+        <Button variant="danger" disabled={disabled} onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </div>
+    </Dialog>
   );
 }
