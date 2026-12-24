@@ -1,0 +1,106 @@
+import { PRIORITIES } from '@ashlar/shared';
+import type { Agent, Board, Sprint } from '@ashlar/shared';
+import { useEffect, useRef, useState } from 'react';
+import type { ListSearch } from '../../lib/list.ts';
+import { PRIORITY_LABELS } from '../../lib/text.ts';
+import { Input, Select } from '../ui.tsx';
+
+const DEBOUNCE_MS = 300;
+
+/** Text box that reports its value once the user pauses. */
+function SearchText({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const [text, setText] = useState(value);
+  const sent = useRef(value);
+
+  useEffect(() => {
+    // The URL changed from outside, for instance with the back button.
+    if (value !== sent.current) {
+      sent.current = value;
+      setText(value);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    if (text === sent.current) return;
+    const timer = setTimeout(() => {
+      sent.current = text;
+      onChange(text);
+    }, DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [text, onChange]);
+
+  return (
+    <Input
+      type="search"
+      aria-label="Filtrar por texto"
+      placeholder="Buscar…"
+      maxLength={200}
+      className="sm:!w-56"
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+    />
+  );
+}
+
+export function ListFilters({
+  search,
+  board,
+  agents,
+  sprints,
+  onChange,
+}: {
+  search: ListSearch;
+  board: Board;
+  agents: Agent[];
+  sprints: Sprint[];
+  onChange: (change: ListSearch) => void;
+}) {
+  const filters: [keyof ListSearch, string, (readonly [string, string])[]][] = [
+    ['status', 'Todos los estados', board.statuses.map((status) => [status.id, status.name])],
+    ['priority', 'Todas las prioridades', PRIORITIES.map((item) => [item, PRIORITY_LABELS[item]])],
+    ['label', 'Todas las etiquetas', board.labels.map((label) => [label.name, label.name])],
+    [
+      'assignee',
+      'Cualquier responsable',
+      [
+        ['none', 'Sin responsable'],
+        ['user', 'Yo'],
+        ...agents.map((agent) => [agent.slug, agent.name] as const),
+      ],
+    ],
+    [
+      'sprint',
+      'Cualquier sprint',
+      [
+        ['active', 'Sprint activo'],
+        ['next', 'Próximo sprint'],
+        ['none', 'Sin sprint'],
+        ...sprints
+          .filter((sprint) => sprint.status === 'closed')
+          .map((sprint) => [sprint.id, sprint.name] as const),
+      ],
+    ],
+  ];
+
+  return (
+    <search className="flex flex-wrap gap-2">
+      <SearchText value={search.q ?? ''} onChange={(q) => onChange({ q })} />
+      {filters.map(([name, any, options]) => (
+        <Select
+          key={name}
+          aria-label={`Filtrar: ${any}`}
+          className="!w-auto max-w-full"
+          value={search[name] ?? ''}
+          onChange={(event) => onChange({ [name]: event.target.value })}
+        >
+          <option value="">{any}</option>
+          {options.map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      ))}
+    </search>
+  );
+}

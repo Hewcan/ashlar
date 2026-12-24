@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ExternalLink, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
-import { agentsQuery } from '../../lib/queries.ts';
+import { agentsQuery, sprintsQuery } from '../../lib/queries.ts';
 import { actorText, formatDate, MERGE_LABELS, PRIORITY_LABELS } from '../../lib/text.ts';
 import { Button, Field, Input, Select } from '../ui.tsx';
 import type { UpdateTask } from './use-task.ts';
@@ -130,6 +130,9 @@ export function Properties({
   update: UpdateTask;
 }) {
   const agents = useQuery(agentsQuery);
+  const sprints = useQuery({ ...sprintsQuery(board.key), enabled: board.sprintsEnabled });
+  const active = sprints.data?.find((sprint) => sprint.status === 'active');
+  const next = sprints.data?.find((sprint) => sprint.status === 'planned');
   const dates = [
     ['Creada', task.createdAt],
     ['Actualizada', task.updatedAt],
@@ -151,6 +154,24 @@ export function Properties({
           ))}
         </Select>
       </Field>
+      {board.sprintsEnabled && (
+        <Field label="Sprint">
+          <Select
+            value={task.sprint?.id ?? ''}
+            onChange={(event) => update.mutate({ sprint: event.target.value || null })}
+          >
+            <option value="">Backlog</option>
+            <option value={active?.id ?? 'active'}>Activo{active && `: ${active.name}`}</option>
+            <option value={next?.id ?? 'next'}>Próximo{next && `: ${next.name}`}</option>
+            {/* A finished task may still belong to a closed sprint. */}
+            {task.sprint && ![active?.id, next?.id].includes(task.sprint.id) && (
+              <option value={task.sprint.id} disabled>
+                {task.sprint.name}
+              </option>
+            )}
+          </Select>
+        </Field>
+      )}
       <Field label="Prioridad">
         <Select
           value={task.priority}

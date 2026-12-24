@@ -1,6 +1,6 @@
-import type { Status, TaskMove, TaskSummary } from '@ashlar/shared';
+import type { TaskMove, TaskSummary } from '@ashlar/shared';
 
-/** Task keys of each column, by status id. */
+/** Task keys of each list (kanban column or backlog section), by list id. */
 export type Columns = Record<string, string[]>;
 
 const STALE_MS = 24 * 60 * 60 * 1000;
@@ -9,16 +9,25 @@ const STALE_MS = 24 * 60 * 60 * 1000;
 export const byRank = (a: { rank: string }, b: { rank: string }) =>
   a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0;
 
-export function groupByStatus(
-  statuses: readonly { id: string }[],
+/** Keys of every list in rank order. Tasks that belong to none of `ids` are left out. */
+export function groupTasks(
+  ids: readonly string[],
   tasks: readonly TaskSummary[],
+  listOf: (task: TaskSummary) => string | undefined,
 ): Columns {
-  const columns: Columns = Object.fromEntries(statuses.map((status) => [status.id, []]));
-  for (const task of [...tasks].sort(byRank)) columns[task.status.id]?.push(task.key);
+  const columns: Columns = Object.fromEntries(ids.map((id) => [id, []]));
+  for (const task of [...tasks].sort(byRank)) columns[listOf(task) ?? '']?.push(task.key);
   return columns;
 }
 
-/** `id` is either a column (status id) or a task key. */
+export const groupByStatus = (statuses: readonly { id: string }[], tasks: readonly TaskSummary[]) =>
+  groupTasks(
+    statuses.map((status) => status.id),
+    tasks,
+    (task) => task.status.id,
+  );
+
+/** `id` is either a list id or a task key. */
 export function columnOf(columns: Columns, id: string): string | undefined {
   if (id in columns) return id;
   return Object.keys(columns).find((column) => columns[column]!.includes(id));
@@ -47,36 +56,42 @@ export function dropOn(columns: Columns, key: string, overId: string): Columns {
   return { ...columns, [column]: next };
 }
 
-/** Payload of POST /tasks/:key/move for the place the key has in `columns`. */
-export function moveFor(columns: Columns, key: string): TaskMove | null {
-  const status = columnOf(columns, key);
-  if (!status) return null;
-  const list = columns[status]!;
+/** Takes the key out of its list and puts it at one end of `target`. */
+export function sendTo(columns: Columns, key: string, target: string, toTop = false): Columns {
+  const next = Object.fromEntries(
+    Object.entries(columns).map(([id, list]) => [id, list.filter((item) => item !== key)]),
+  );
+  const list = next[target] ?? [];
+  return { ...next, [target]: toTop ? [key, ...list] : [...list, key] };
+}
+
+/** `before` or `after` of POST /tasks/:key/move for the place the key has in its list. */
+export function positionIn(
+  list: readonly string[],
+  key: string,
+): Pick<TaskMove, 'before' | 'after'> {
   const index = list.indexOf(key);
   const below = list[index + 1];
   const above = list[index - 1];
-  if (below) return { status, before: below };
-  if (above) return { status, after: above };
-  return { status };
+  if (below) return { before: below };
+  if (above) return { after: above };
+  return {};
 }
 
 /** Local result of a move, with a provisional rank until the server answers. */
 export function applyMove(
   tasks: readonly TaskSummary[],
   key: string,
-  move: TaskMove,
-  status: Status,
+  move: Pick<TaskMove, 'before' | 'after'>,
+  patch: Partial<TaskSummary>,
 ): TaskSummary[] {
-  const column = tasks
-    .filter((task) => task.status.id === status.id && task.key !== key)
-    .sort(byRank);
-  let above = column.at(-1);
-  if (move.after) above = column.find((task) => task.key === move.after);
-  if (move.before) above = column[column.findIndex((task) => task.key === move.before) - 1];
+  const others = tasks.filter((task) => task.key !== key).sort(byRank);
+  let above = others.at(-1);
+  if (move.after) above = others.find((task) => task.key === move.after);
+  if (move.before) above = others[others.findIndex((task) => task.key === move.before) - 1];
   // Sorts right after `above` and before any real rank that follows it.
   const rank = `${above?.rank ?? ''}\u0001`;
-  const { position: _, ...ref } = status;
-  return tasks.map((task) => (task.key === key ? { ...task, status: ref, rank } : task));
+  return tasks.map((task) => (task.key === key ? { ...task, ...patch, rank } : task));
 }
 
 export const isStale = (task: TaskSummary, now = Date.now()) =>

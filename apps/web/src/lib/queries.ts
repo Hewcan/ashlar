@@ -7,6 +7,8 @@ import type {
   Comment,
   Delivery,
   DeliveryDetail,
+  Sprint,
+  SprintSummary,
   Task,
   TaskPage,
   TaskSummary,
@@ -30,6 +32,8 @@ export const keys = {
   task: (key: string) => ['task', key] as const,
   comments: (key: string) => ['comments', key] as const,
   activity: (key: string) => ['activity', key] as const,
+  /** Prefix of the sprint list and of every sprint summary of a board. */
+  sprints: (board: string) => ['sprints', board] as const,
 };
 
 export const boardsQuery = queryOptions({
@@ -112,6 +116,18 @@ export const deliveryQuery = (board: string, id: string) =>
   queryOptions({
     queryKey: ['delivery', board, id],
     queryFn: () => api<DeliveryDetail>(`/boards/${board}/deliveries/${id}`),
+  });
+
+export const sprintsQuery = (board: string) =>
+  queryOptions({
+    queryKey: keys.sprints(board),
+    queryFn: () => api<Sprint[]>(`/boards/${board}/sprints?limit=50`),
+  });
+
+export const sprintQuery = (board: string, ref: string) =>
+  queryOptions({
+    queryKey: [...keys.sprints(board), ref],
+    queryFn: () => api<SprintSummary>(`/boards/${board}/sprints/${ref}`),
   });
 
 interface Request {

@@ -5,7 +5,8 @@ import {
   dragAcross,
   dropOn,
   groupByStatus,
-  moveFor,
+  positionIn,
+  sendTo,
   suggestKey,
 } from '../src/lib/order.ts';
 import { makeTask, statuses } from './fixtures.ts';
@@ -26,20 +27,19 @@ it('groups by status and orders ranks as plain strings', () => {
 it('builds the move payload from the dropped position', () => {
   const columns = groupByStatus(statuses, tasks);
   const across = dragAcross(columns, 'WEB-1', 'WEB-3');
-  expect(moveFor(across, 'WEB-1')).toEqual({ status: doing!.id, before: 'WEB-3' });
-  expect(moveFor(dropOn(across, 'WEB-1', 'WEB-3'), 'WEB-1')).toEqual({
-    status: doing!.id,
+  expect(positionIn(across[doing!.id]!, 'WEB-1')).toEqual({ before: 'WEB-3' });
+  expect(positionIn(dropOn(across, 'WEB-1', 'WEB-3')[doing!.id]!, 'WEB-1')).toEqual({
     after: 'WEB-3',
   });
-  expect(moveFor(dragAcross(columns, 'WEB-3', todo!.id), 'WEB-3')).toEqual({
-    status: todo!.id,
+  expect(positionIn(sendTo(columns, 'WEB-3', todo!.id)[todo!.id]!, 'WEB-3')).toEqual({
     after: 'WEB-1',
   });
-  expect(moveFor({ [todo!.id]: ['WEB-1'] }, 'WEB-1')).toEqual({ status: todo!.id });
+  expect(positionIn(['WEB-1'], 'WEB-1')).toEqual({});
 });
 
 it('places a moved task optimistically', () => {
-  const move = (request: object) => keysIn(applyMove(tasks, 'WEB-3', request, todo!), todo!.id);
+  const move = (request: object) =>
+    keysIn(applyMove(tasks, 'WEB-3', request, { status: todo! }), todo!.id);
   expect(move({ before: 'WEB-2' })).toEqual(['WEB-3', 'WEB-2', 'WEB-1']);
   expect(move({ before: 'WEB-1' })).toEqual(['WEB-2', 'WEB-3', 'WEB-1']);
   expect(move({ after: 'WEB-2' })).toEqual(['WEB-2', 'WEB-3', 'WEB-1']);

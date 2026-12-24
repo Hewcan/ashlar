@@ -40,6 +40,7 @@ const ACTION_LABELS: Record<Activity['action'], string> = {
   commented: 'comentó',
   claimed: 'reclamó la tarea',
   released: 'liberó la tarea',
+  branch_cleaned: 'limpió la rama',
 };
 
 export const actionText = (action: Activity['action']) => ACTION_LABELS[action];
@@ -55,9 +56,11 @@ const FIELD_LABELS: Record<string, string> = {
   branch: 'Rama',
   prUrl: 'URL del PR',
   mergeStatus: 'Fusión',
+  sprint: 'Sprint',
 };
 
 function valueText(field: string, value: unknown): string {
+  if (field === 'sprint' && value === null) return 'Backlog';
   if (value === null || value === undefined || value === '') return 'vacío';
   if (Array.isArray(value)) return value.length ? value.join(', ') : 'vacío';
   if (field === 'priority') return PRIORITY_LABELS[value as Priority] ?? String(value);

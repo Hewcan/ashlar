@@ -1,18 +1,11 @@
 import type { Status, TaskSummary } from '@ashlar/shared';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import {
-  ArrowRightLeft,
-  Clock,
-  GitBranch,
-  GitMerge,
-  GitPullRequest,
-  GripVertical,
-  MessageSquare,
-} from 'lucide-react';
-import type { DOMAttributes, ReactNode } from 'react';
+import { Clock, GitBranch, GitMerge, GitPullRequest, MessageSquare } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { isStale } from '../../lib/order.ts';
 import { PriorityIcon } from '../icons.tsx';
+import { DragHandle, MoveMenu, splitListeners } from './controls.tsx';
 
 function GitMark({ task }: { task: TaskSummary }) {
   if (!task.branch && !task.prUrl) return null;
@@ -89,8 +82,6 @@ export function TaskCardContent({
 export const cardClass =
   'space-y-1.5 rounded-lg border border-border bg-surface px-2.5 pt-0.5 pb-2.5';
 
-const iconButton = 'grid size-9 place-items-center rounded-lg hover:bg-border/40';
-
 export function SortableCard({
   task,
   statuses,
@@ -111,8 +102,7 @@ export function SortableCard({
     transition,
     isDragging,
   } = useSortable({ id: task.key });
-  // The whole card drags with mouse and touch; the keyboard uses the handle.
-  const { onKeyDown, ...pointer } = (listeners ?? {}) as DOMAttributes<HTMLElement>;
+  const { onKeyDown, pointer } = splitListeners(listeners);
 
   return (
     <li
@@ -126,44 +116,24 @@ export function SortableCard({
         onOpen={onOpen}
         actions={
           <>
-            <span className={`${iconButton} relative focus-within:outline-2 outline-accent`}>
-              <ArrowRightLeft size={14} aria-hidden />
-              <select
-                aria-label={`Mover ${task.key} a…`}
-                title="Mover a…"
-                value=""
-                onChange={(event) => {
-                  const value = event.target.value;
-                  onMove(value === 'top' ? task.status.id : value, value === 'top');
-                }}
-                // Keeps the menu from starting a drag.
-                onMouseDown={(event) => event.stopPropagation()}
-                onTouchStart={(event) => event.stopPropagation()}
-                className="absolute inset-0 cursor-pointer opacity-0"
-              >
-                <option value="" disabled>
-                  Mover a…
-                </option>
-                <option value="top">Principio de la columna</option>
-                {statuses
+            <MoveMenu
+              taskKey={task.key}
+              options={[
+                ['top', 'Principio de la columna'],
+                ...statuses
                   .filter((status) => status.id !== task.status.id)
-                  .map((status) => (
-                    <option key={status.id} value={status.id}>
-                      {status.name}
-                    </option>
-                  ))}
-              </select>
-            </span>
-            <button
-              type="button"
+                  .map((status) => [status.id, status.name] as const),
+              ]}
+              onSelect={(value) =>
+                onMove(value === 'top' ? task.status.id : value, value === 'top')
+              }
+            />
+            <DragHandle
+              taskKey={task.key}
               ref={setActivatorNodeRef}
-              {...attributes}
+              attributes={attributes}
               onKeyDown={onKeyDown}
-              aria-label={`Arrastrar ${task.key}`}
-              className={`${iconButton} cursor-grab`}
-            >
-              <GripVertical size={14} aria-hidden />
-            </button>
+            />
           </>
         }
       />

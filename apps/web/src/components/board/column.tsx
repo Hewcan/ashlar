@@ -1,48 +1,9 @@
 import type { Status } from '@ashlar/shared';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import { Plus } from 'lucide-react';
-import type { FormEvent, ReactNode } from 'react';
-import { errorMessage } from '../../lib/api.ts';
-import { keys, useApiMutation } from '../../lib/queries.ts';
+import type { ReactNode } from 'react';
 import { StatusIcon } from '../icons.tsx';
-import { Button, ErrorText, Input } from '../ui.tsx';
-
-function QuickCreate({ board, status }: { board: string; status: Status }) {
-  const create = useApiMutation([keys.tasks(board), keys.boards]);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const title = String(new FormData(form).get('title')).trim();
-    if (!title || create.isPending) return;
-    create.mutate(
-      { path: '/tasks', method: 'POST', body: { board, title, status: status.id } },
-      { onSuccess: () => form.reset() },
-    );
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-1">
-      <div className="flex gap-1">
-        <Input
-          name="title"
-          maxLength={250}
-          placeholder="Nueva tarea…"
-          aria-label={`Nueva tarea en ${status.name}`}
-        />
-        <Button
-          type="submit"
-          aria-label={`Crear tarea en ${status.name}`}
-          disabled={create.isPending}
-        >
-          <Plus size={16} aria-hidden />
-        </Button>
-      </div>
-      <ErrorText>{create.error && errorMessage(create.error)}</ErrorText>
-    </form>
-  );
-}
+import { QuickCreate } from './quick-create.tsx';
 
 export function Column({
   board,
@@ -71,7 +32,7 @@ export function Column({
           {children}
         </ul>
       </SortableContext>
-      <QuickCreate board={board} status={status} />
+      <QuickCreate board={board} where={status.name} values={{ status: status.id }} />
     </section>
   );
 }

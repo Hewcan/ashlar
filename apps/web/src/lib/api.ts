@@ -28,6 +28,9 @@ const MESSAGES: Record<string, string> = {
   url_not_allowed: 'El host no está en WEBHOOK_ALLOWED_HOSTS.',
   unknown_label: 'La etiqueta ya no existe.',
   unknown_api_key: 'La API key no existe.',
+  unknown_sprint: 'El sprint no existe o ya está cerrado.',
+  sprints_disabled: 'Los sprints están desactivados en este tablero.',
+  board_archived: 'El tablero está archivado.',
   unknown_task: 'La tarea de referencia ya no existe.',
 };
 

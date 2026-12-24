@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import { BoardFields, DescriptionField, readBoardFields } from '../components/board-fields.tsx';
 import { ArchiveSettings } from '../components/settings/archive.tsx';
 import { LabelSettings } from '../components/settings/labels.tsx';
+import { SprintSettings } from '../components/settings/sprints.tsx';
 import { StatusSettings } from '../components/settings/statuses.tsx';
 import { Button, ErrorText, Field, Input, Select } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
@@ -66,6 +67,7 @@ export function BoardSettingsPage() {
         // Remounted per board so that uncontrolled fields do not keep old values.
         <div key={board.data.id} className="space-y-8">
           <GeneralSettings board={board.data} />
+          <SprintSettings board={board.data} />
           <StatusSettings board={board.data} />
           <LabelSettings board={board.data} />
           <ArchiveSettings board={board.data} />

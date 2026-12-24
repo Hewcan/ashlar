@@ -1,13 +1,17 @@
-import { useIsMutating, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { useState } from 'react';
 import { Kanban } from '../components/board/kanban.tsx';
-import { moveKey, useMove } from '../components/board/use-move.ts';
+import { useBoardTasks } from '../components/board/use-move.ts';
+import { MoveError } from '../components/board/controls.tsx';
 import { Button, ErrorText, Input, Select } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
 import { matches } from '../lib/order.ts';
 import type { Filters } from '../lib/order.ts';
-import { boardQuery, POLL_MS, tasksQuery } from '../lib/queries.ts';
+import { boardQuery, sprintsQuery } from '../lib/queries.ts';
+import { formatRange, inCurrentScope } from '../lib/sprints.ts';
+
+const toggle = 'aria-pressed:border-accent aria-pressed:font-medium';
 
 export function BoardPage() {
   const { key } = useParams({ from: '/shell/b/$key' });
@@ -15,20 +19,13 @@ export function BoardPage() {
 }
 
 function BoardView({ boardKey }: { boardKey: string }) {
-  const queryClient = useQueryClient();
-  const [dragging, setDragging] = useState(false);
   const [filters, setFilters] = useState<Filters>({ text: '', label: '', assignee: '' });
-  const move = useMove(boardKey);
-  const moving = useIsMutating({ mutationKey: moveKey(boardKey) }) > 0;
+  const [everything, setEverything] = useState(false);
   const board = useQuery(boardQuery(boardKey));
-  // Agents move tasks on their own. Polling stops while the tab is hidden.
-  const paused = dragging || moving;
-  const tasks = useQuery({
-    ...tasksQuery(boardKey),
-    refetchInterval: paused ? false : POLL_MS,
-    refetchOnWindowFocus: !paused,
-    refetchOnReconnect: !paused,
-  });
+  const { tasks, move, onDragChange } = useBoardTasks(boardKey);
+  const enabled = board.data?.sprintsEnabled ?? false;
+  const sprints = useQuery({ ...sprintsQuery(boardKey), enabled, refetchInterval: 60_000 });
+  const active = sprints.data?.find((sprint) => sprint.status === 'active');
 
   const error = board.error ?? tasks.error;
   if (!board.data || !tasks.data) {
@@ -53,6 +50,32 @@ function BoardView({ boardKey }: { boardKey: string }) {
   return (
     <main className="space-y-3 p-3 sm:p-4">
       <h1 className="text-xl font-medium break-words">{board.data.name}</h1>
+      {enabled && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <fieldset className="flex gap-1">
+            <legend className="sr-only">Tareas mostradas</legend>
+            <Button
+              aria-pressed={!everything}
+              className={toggle}
+              onClick={() => setEverything(false)}
+            >
+              Sprint activo
+            </Button>
+            <Button
+              aria-pressed={everything}
+              className={toggle}
+              onClick={() => setEverything(true)}
+            >
+              Todas
+            </Button>
+          </fieldset>
+          {active && (
+            <p className="text-muted">
+              {active.name} · {formatRange(active, board.data.timezone)}
+            </p>
+          )}
+        </div>
+      )}
       <search className="flex flex-wrap gap-2">
         <Input
           type="search"
@@ -88,25 +111,17 @@ function BoardView({ boardKey }: { boardKey: string }) {
           ))}
         </Select>
       </search>
-      {move.error && (
-        <div role="alert" className="flex items-center gap-2 text-danger">
-          <p>No se ha podido mover la tarea. {errorMessage(move.error)}</p>
-          <Button variant="ghost" onClick={() => move.reset()}>
-            Cerrar
-          </Button>
-        </div>
-      )}
+      <MoveError move={move} />
       <ErrorText>{tasks.error && errorMessage(tasks.error)}</ErrorText>
       <Kanban
         board={boardKey}
         statuses={board.data.statuses}
-        tasks={tasks.data.filter((task) => matches(task, filters))}
+        tasks={tasks.data.filter(
+          (task) => matches(task, filters) && (!enabled || everything || inCurrentScope(task)),
+        )}
         move={move}
-        onDragChange={(next) => {
-          setDragging(next);
-          // A request already in flight must not land in the middle of a drag.
-          if (next) void queryClient.cancelQueries({ queryKey: tasksQuery(boardKey).queryKey });
-        }}
+        sprint={enabled ? { active } : null}
+        onDragChange={onDragChange}
       />
     </main>
   );

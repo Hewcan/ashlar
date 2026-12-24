@@ -18,6 +18,7 @@ export const makeTask = (key: string, changes: Partial<TaskSummary> = {}): TaskS
   branch: null,
   prUrl: null,
   mergeStatus: 'unknown',
+  sprint: null,
   commentCount: 0,
   rank: 'a',
   version: 1,

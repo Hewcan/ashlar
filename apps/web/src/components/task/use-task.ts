@@ -20,6 +20,7 @@ export function useUpdateTask(key: string) {
         keys.tasks(task.board),
         keys.board(task.board),
         keys.boards,
+        keys.sprints(task.board),
         keys.activity(key),
       ]) {
         void queryClient.invalidateQueries({ queryKey });

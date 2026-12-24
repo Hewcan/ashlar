@@ -3,17 +3,14 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
   redirect,
 } from '@tanstack/react-router';
 import { Shell } from './components/shell.tsx';
 import { ApiError } from './lib/api.ts';
 import { sessionQuery } from './lib/session.ts';
-import { BoardSettingsPage } from './pages/board-settings.tsx';
-import { BoardPage } from './pages/board.tsx';
-import { HomePage } from './pages/home.tsx';
+import { parseListSearch } from './lib/list.ts';
 import { LoginPage } from './pages/login.tsx';
-import { SettingsPage } from './pages/settings.tsx';
-import { WebhooksPage } from './pages/webhooks.tsx';
 
 /** The session can end at any time: go back to the login page and remember where we were. */
 function onError(error: unknown) {
@@ -65,37 +62,57 @@ const shell = createRoute({
 const home = createRoute({
   getParentRoute: () => shell,
   path: '/',
-  component: HomePage,
+  component: lazyRouteComponent(() => import('./pages/home.tsx'), 'HomePage'),
 });
 
 const board = createRoute({
   getParentRoute: () => shell,
   path: '/b/$key',
-  component: BoardPage,
+  component: lazyRouteComponent(() => import('./pages/board.tsx'), 'BoardPage'),
 });
 
 const boardSettings = createRoute({
   getParentRoute: () => shell,
   path: '/b/$key/ajustes',
-  component: BoardSettingsPage,
+  component: lazyRouteComponent(() => import('./pages/board-settings.tsx'), 'BoardSettingsPage'),
 });
 
 const webhooks = createRoute({
   getParentRoute: () => shell,
   path: '/b/$key/webhooks',
-  component: WebhooksPage,
+  component: lazyRouteComponent(() => import('./pages/webhooks.tsx'), 'WebhooksPage'),
+});
+
+const list = createRoute({
+  getParentRoute: () => shell,
+  path: '/b/$key/lista',
+  component: lazyRouteComponent(() => import('./pages/list.tsx'), 'ListPage'),
+  // Filters and order live in the URL so that a view can be shared.
+  validateSearch: parseListSearch,
+});
+
+const backlog = createRoute({
+  getParentRoute: () => shell,
+  path: '/b/$key/backlog',
+  component: lazyRouteComponent(() => import('./pages/backlog.tsx'), 'BacklogPage'),
+});
+
+const sprint = createRoute({
+  getParentRoute: () => shell,
+  path: '/b/$key/sprint',
+  component: lazyRouteComponent(() => import('./pages/sprint.tsx'), 'SprintPage'),
 });
 
 const settings = createRoute({
   getParentRoute: () => shell,
   path: '/ajustes',
-  component: SettingsPage,
+  component: lazyRouteComponent(() => import('./pages/settings.tsx'), 'SettingsPage'),
 });
 
 export const router = createRouter({
   routeTree: root.addChildren([
     login,
-    shell.addChildren([home, settings, board, boardSettings, webhooks]),
+    shell.addChildren([home, settings, board, list, backlog, sprint, boardSettings, webhooks]),
   ]),
   context: { queryClient },
   defaultPreload: 'intent',

@@ -1,14 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useNavigate, useSearch } from '@tanstack/react-router';
 import { LogOut, Menu, Moon, Sun } from 'lucide-react';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { sessionQuery } from '../lib/session.ts';
 import { setTheme, useTheme } from '../lib/theme.ts';
 import { NewBoardDialog } from './new-board-dialog.tsx';
 import { Sidebar } from './sidebar.tsx';
-import { TaskDialog } from './task/task-dialog.tsx';
 import { Button, Dialog, Logo } from './ui.tsx';
+
+// Loaded on demand: it brings the Markdown renderer with it.
+const TaskDialog = lazy(() =>
+  import('./task/task-dialog.tsx').then((module) => ({ default: module.TaskDialog })),
+);
 
 export function Shell() {
   const theme = useTheme();
@@ -76,7 +80,11 @@ export function Shell() {
         </Dialog>
       )}
       {creating && <NewBoardDialog onClose={() => setCreating(false)} />}
-      {task && <TaskDialog key={task} taskKey={task} />}
+      {task && (
+        <Suspense fallback={null}>
+          <TaskDialog key={task} taskKey={task} />
+        </Suspense>
+      )}
     </div>
   );
 }
