@@ -1,6 +1,25 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import type { Actor } from '@ashlar/shared';
+import {
+  type AnyPgColumn,
+  boolean,
+  check,
+  customType,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  real,
+  text,
+  timestamp,
+  unique,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 
+const id = () => uuid('id').primaryKey().defaultRandom();
 const at = (name: string) => timestamp(name, { withTimezone: true });
 const createdAt = () => at('created_at').notNull().defaultNow();
 
@@ -34,3 +53,161 @@ export const workerHeartbeats = pgTable('worker_heartbeats', {
   beatAt: at('beat_at').notNull(),
   pid: integer('pid'),
 });
+
+export const statusCategory = pgEnum('status_category', [
+  'backlog',
+  'todo',
+  'in_progress',
+  'review',
+  'done',
+]);
+/** Declared from lowest to highest: PostgreSQL sorts enums in this order. */
+export const taskPriority = pgEnum('task_priority', ['low', 'medium', 'high', 'urgent']);
+export const mergeStatus = pgEnum('merge_status', ['unknown', 'merged', 'unmerged']);
+export const activityAction = pgEnum('activity_action', [
+  'created',
+  'updated',
+  'moved',
+  'commented',
+  'claimed',
+  'released',
+]);
+
+/** Fractional index. Byte order is required, whatever the database locale is. */
+const rank = customType<{ data: string }>({ dataType: () => 'text COLLATE "C"' });
+const actor = (name: string) => jsonb(name).$type<Actor>().notNull();
+const ci = (column: AnyPgColumn) => sql`lower(${column})`;
+
+export const agents = pgTable('agents', {
+  id: id(),
+  slug: text('slug').notNull().unique('agents_slug_unique'),
+  name: text('name').notNull(),
+  createdAt: createdAt(),
+});
+
+export const boards = pgTable('boards', {
+  id: id(),
+  key: text('key').notNull().unique('boards_key_unique'),
+  name: text('name').notNull(),
+  description: text('description').notNull().default(''),
+  lastTaskNumber: integer('last_task_number').notNull().default(0),
+  agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+  repoPath: text('repo_path'),
+  remoteUrl: text('remote_url'),
+  defaultBranch: text('default_branch').notNull(),
+  branchTemplate: text('branch_template').notNull(),
+  timezone: text('timezone').notNull(),
+  archivedAt: at('archived_at'),
+  createdAt: createdAt(),
+});
+
+const boardId = () =>
+  uuid('board_id')
+    .notNull()
+    .references(() => boards.id, { onDelete: 'cascade' });
+
+export const statuses = pgTable(
+  'statuses',
+  {
+    id: id(),
+    boardId: boardId(),
+    name: text('name').notNull(),
+    category: statusCategory('category').notNull(),
+    color: text('color').notNull(),
+    position: integer('position').notNull(),
+  },
+  (t) => [uniqueIndex('statuses_board_name_unique').on(t.boardId, ci(t.name))],
+);
+
+export const labels = pgTable(
+  'labels',
+  { id: id(), boardId: boardId(), name: text('name').notNull(), color: text('color').notNull() },
+  (t) => [uniqueIndex('labels_board_name_unique').on(t.boardId, ci(t.name))],
+);
+
+export const tasks = pgTable(
+  'tasks',
+  {
+    id: id(),
+    boardId: boardId(),
+    number: integer('number').notNull(),
+    title: text('title').notNull(),
+    description: text('description').notNull().default(''),
+    statusId: uuid('status_id')
+      .notNull()
+      .references(() => statuses.id),
+    priority: taskPriority('priority').notNull(),
+    assignedToUser: boolean('assigned_to_user').notNull().default(false),
+    agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'set null' }),
+    estimate: real('estimate'),
+    rank: rank('rank').notNull(),
+    branch: text('branch'),
+    prUrl: text('pr_url'),
+    mergeStatus: mergeStatus('merge_status').notNull().default('unknown'),
+    version: integer('version').notNull().default(1),
+    createdBy: actor('created_by'),
+    createdAt: createdAt(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    startedAt: at('started_at'),
+    doneAt: at('done_at'),
+  },
+  (t) => [
+    unique('tasks_board_number_unique').on(t.boardId, t.number),
+    unique('tasks_board_rank_unique').on(t.boardId, t.rank),
+    index('tasks_status_idx').on(t.statusId),
+    check('tasks_single_assignee', sql`not (${t.assignedToUser} and ${t.agentId} is not null)`),
+  ],
+);
+
+const taskId = () =>
+  uuid('task_id')
+    .notNull()
+    .references(() => tasks.id, { onDelete: 'cascade' });
+
+export const taskLabels = pgTable(
+  'task_labels',
+  {
+    taskId: taskId(),
+    labelId: uuid('label_id')
+      .notNull()
+      .references(() => labels.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.taskId, t.labelId] }),
+    index('task_labels_label_idx').on(t.labelId),
+  ],
+);
+
+export const comments = pgTable(
+  'comments',
+  {
+    id: id(),
+    taskId: taskId(),
+    author: actor('author'),
+    body: text('body').notNull(),
+    createdAt: createdAt(),
+    updatedAt: at('updated_at'),
+  },
+  (t) => [index('comments_task_idx').on(t.taskId, t.createdAt)],
+);
+
+export interface Change {
+  field: string;
+  from?: unknown;
+  to?: unknown;
+}
+
+export const activity = pgTable(
+  'activity',
+  {
+    id: id(),
+    taskId: taskId(),
+    actor: actor('actor'),
+    action: activityAction('action').notNull(),
+    changes: jsonb('changes').$type<Change[]>().notNull(),
+    createdAt: at('created_at')
+      .notNull()
+      .default(sql`clock_timestamp()`),
+  },
+  (t) => [index('activity_task_idx').on(t.taskId, t.createdAt)],
+);

@@ -9,6 +9,7 @@ await build({
     'worker-healthcheck': 'src/worker/healthcheck.ts',
     migrate: 'src/db/migrate.ts',
     'reset-password': 'src/reset-password.ts',
+    seed: 'src/db/seed.ts',
   },
   outdir: 'dist',
   bundle: true,

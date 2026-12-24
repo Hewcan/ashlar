@@ -23,7 +23,9 @@ import type { Db } from './db/client.ts';
 import { AppError } from './lib/errors.ts';
 import { registerSessionAuth } from './auth.ts';
 import { authRoutes } from './routes/auth.ts';
+import { boardRoutes } from './routes/boards.ts';
 import { healthRoutes } from './routes/health.ts';
+import { taskRoutes } from './routes/tasks.ts';
 
 export type App = FastifyInstance<
   RawServerDefault,
@@ -86,12 +88,19 @@ export async function buildApp(deps: AppDeps, surface: Surface): Promise<App> {
     await app.register(
       async (api) => {
         await api.register(authRoutes, deps);
+        await api.register(coreRoutes, deps);
       },
       { prefix: '/api/v1' },
     );
     await registerWeb(app, config);
   }
   return app;
+}
+
+/** Routes shared by the web interface and API keys. */
+async function coreRoutes(app: App, deps: AppDeps): Promise<void> {
+  await app.register(boardRoutes, deps);
+  await app.register(taskRoutes, deps);
 }
 
 function registerErrorHandling(app: App): void {

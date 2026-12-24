@@ -1,13 +1,9 @@
-import type { Actor } from '@ashlar/shared';
 import type { App, AppDeps } from './app.ts';
 import { forbidden, unauthorized } from './lib/errors.ts';
+import type { Principal } from './lib/access.ts';
 import { findSession } from './services/auth.ts';
 
 export const SESSION_COOKIE = 'ashlar_session';
-
-export interface Principal {
-  actor: Actor;
-}
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -34,6 +30,10 @@ export function registerSessionAuth(app: App, { db, config }: AppDeps): void {
     const token = request.cookies[SESSION_COOKIE];
     const session = token ? await findSession(db, token) : undefined;
     if (!session) throw unauthorized();
-    request.principal = { actor: { type: 'user', name: session.username } };
+    request.principal = {
+      actor: { type: 'user', name: session.username },
+      allBoards: 'admin',
+      boards: new Map(),
+    };
   });
 }
