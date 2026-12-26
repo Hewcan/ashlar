@@ -126,3 +126,7 @@ Entra como `admin` con la `ADMIN_PASSWORD` que hayas puesto. Antes de subir camb
 - [Limpieza de ramas](docs/branch-cleanup.md)
 - [Contrato de la API](docs/api-contract.md)
 - [Plan y decisiones de diseño](docs/PLAN.md)
+
+## Licencia
+
+[Apache License 2.0](LICENSE)

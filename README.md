@@ -130,3 +130,7 @@ In Spanish:
 - [Branch cleanup](docs/branch-cleanup.md)
 - [API contract](docs/api-contract.md)
 - [Plan and design decisions](docs/PLAN.md)
+
+## License
+
+[Apache License 2.0](LICENSE)
