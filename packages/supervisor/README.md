@@ -1,0 +1,179 @@
+# Supervisor
+
+Servicio de systemd para la VM de agentes. Hace una tarea cada vez:
+
+1. Busca las tareas en «Por hacer» asignadas a su agente y reclama la más prioritaria.
+2. Crea un git worktree con la rama `agent/WEB-12-titulo`.
+3. Lanza el agente (Claude Code, Antigravity CLI o Hermes) sin interacción y con un tiempo máximo.
+4. Sube la rama, abre un PR con `gh` y mueve la tarea a «Por revisar».
+
+El supervisor nunca fusiona un PR y solo sube ramas `agent/`, nunca `main` y nunca con `--force`.
+
+Si algo falla, deja un comentario con el motivo y suelta la tarea. Queda en «Por hacer» **sin asignar**, para no repetirla en bucle. Asígnala de nuevo cuando quieras que lo reintente: seguirá en el mismo worktree.
+
+## Requisitos
+
+- Ubuntu con Node 20 o posterior y git.
+- La CLI del agente, con la sesión iniciada por el mismo usuario que ejecutará el servicio.
+- `gh` autenticado. Si los repositorios usan HTTPS, ejecuta también `gh auth setup-git`.
+- Una API key de Ashlar vinculada al agente, con permiso de escritura en sus tableros.
+- Cada tablero con su ruta del repositorio en la VM. El clon necesita el remoto `origin`, `user.name` y `user.email`.
+
+## Instalación
+
+Genera el archivo en cualquier equipo con el repositorio de Ashlar y copia los tres archivos a la VM:
+
+```bash
+npm ci && npm run build -w @ashlar/supervisor
+cd packages/supervisor
+scp dist/ashlar-supervisor.js .env.example systemd/ashlar-supervisor@.service VM:/tmp/
+```
+
+En la VM, sin `sudo` salvo donde se indica. `claude-code` es el slug del agente:
+
+```bash
+install -Dm644 /tmp/ashlar-supervisor.js ~/.local/lib/ashlar-supervisor/ashlar-supervisor.js
+install -Dm644 /tmp/ashlar-supervisor@.service ~/.config/systemd/user/ashlar-supervisor@.service
+install -dm700 ~/.config/ashlar-supervisor
+install -m600 /tmp/.env.example ~/.config/ashlar-supervisor/claude-code.env
+nano ~/.config/ashlar-supervisor/claude-code.env
+
+sudo loginctl enable-linger "$USER"   # Para que funcione sin una sesión abierta
+systemctl --user daemon-reload
+systemctl --user enable --now ashlar-supervisor@claude-code
+journalctl --user -u ashlar-supervisor@claude-code -f
+```
+
+Debe aparecer `"event":"connected"`. Para otro agente, crea su archivo `.env` y activa otra instancia, por ejemplo `ashlar-supervisor@hermes`.
+
+Para actualizar, copia el nuevo `ashlar-supervisor.js` y ejecuta `systemctl --user restart ashlar-supervisor@claude-code`. Si hay una tarea en curso, se detiene y se suelta.
+
+## Configuración
+
+Las claves van solo en `~/.config/ashlar-supervisor/<agente>.env`, con permisos `600` y fuera del repositorio. systemd no lee `~/.profile` ni `~/.bashrc`, y en este archivo no sustituye variables como `$HOME`: usa rutas absolutas.
+
+| Variable                        | Por defecto                               | Uso                                                                  |
+| ------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
+| `ASHLAR_URL`                    | Obligatoria                               | Dirección HTTPS del puerto de agentes                                |
+| `ASHLAR_API_KEY`                | Obligatoria                               | API key del agente                                                   |
+| `SUPERVISOR_AGENT`              | Obligatoria                               | Slug del agente. Debe ser el de la API key                           |
+| `SUPERVISOR_CLI`                | Obligatoria                               | `claude`, `antigravity` o `hermes`                                   |
+| `NODE_EXTRA_CA_CERTS`           |                                           | Certificado de tu CA propia, en formato PEM                          |
+| `SUPERVISOR_ALLOWED_COMMANDS`   | `git` local                               | Comandos autorizados, separados por comas. Ver [Permisos](#permisos) |
+| `SUPERVISOR_SKIP_PERMISSIONS`   | `false`                                   | Quita todos los límites. Ver [Permisos](#permisos)                   |
+| `SUPERVISOR_CLI_BIN`            | `claude`, `agy` o `hermes`                | Ruta de la CLI                                                       |
+| `SUPERVISOR_CLI_ARGS`           |                                           | Argumentos extra separados por espacios, como `--model opus`         |
+| `SUPERVISOR_POLL_SECONDS`       | `60`                                      | Espera entre consultas                                               |
+| `SUPERVISOR_TIMEOUT_MINUTES`    | `60`                                      | Tiempo máximo del agente por tarea                                   |
+| `SUPERVISOR_CLEANUP_TIME`       | `03:30`                                   | Hora local de la limpieza                                            |
+| `SUPERVISOR_LOG_RETENTION_DAYS` | `30`                                      | Días que se guarda la salida de los agentes                          |
+| `SUPERVISOR_DATA_DIR`           | `~/.local/state/ashlar-supervisor/<slug>` | Worktrees, registros y estado                                        |
+
+El servicio busca los programas en `~/.local/bin`, `/usr/local/bin`, `/usr/bin` y `/bin`. Si usas otra carpeta, por ejemplo la de nvm, añade al archivo una línea `PATH=` con la lista completa.
+
+### CA propia
+
+`NODE_EXTRA_CA_CERTS` debe estar en este archivo. Exportarla en `~/.profile` no sirve, porque el servicio no lo lee. Contiene el certificado raíz de la CA, no el del servidor. Con Caddy suele ser `pki/authorities/local/root.crt`, dentro de su carpeta de datos.
+
+```bash
+curl --cacert /ruta/ca.crt https://api.homelab.internal:8443/api/v1/me   # 401 indica que TLS funciona
+```
+
+El supervisor no arranca con una dirección `http://` ni con `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+
+## Permisos
+
+Nadie puede responder si el agente pide permiso. Por eso solo hace lo que esté autorizado de antemano. Añade los comandos de tus proyectos:
+
+```bash
+SUPERVISOR_ALLOWED_COMMANDS=git status,git diff,git log,git add,git commit,npm test,npm run lint,npm run build
+```
+
+Cada elemento autoriza ese comando con cualquier argumento. No se admiten `git push`, `gh`, `git` sin subcomando ni sintaxis de shell. **La lista solo la aplica el supervisor con Claude Code:**
+
+- **Claude Code:** puede editar archivos del worktree y ejecutar la lista. `git push` y `gh` se deniegan siempre. Se suman las reglas que tengas en `~/.claude/settings.json` y en el `.claude/settings.json` del repositorio.
+- **Antigravity:** configúrala en `~/.gemini/antigravity-cli/settings.json`. Hay [informes](https://github.com/google-antigravity/antigravity-cli/issues/565) de reglas que no se respetan: haz la [comprobación](#comprobar-la-cli).
+
+  ```json
+  {
+    "permissions": {
+      "allow": [
+        "command(git status)",
+        "command(git diff)",
+        "command(git log)",
+        "command(git add)",
+        "command(git commit)",
+        "command(regex:npm run (build|lint))",
+        "command(npm test)"
+      ],
+      "deny": ["command(git push)", "command(gh)"]
+    }
+  }
+  ```
+
+- **Hermes:** no tiene una lista cerrada equivalente. Sin interacción bloquea los comandos que considera peligrosos, y su documentación da a entender que ejecuta los demás sin preguntar. `command_allowlist`, en `~/.hermes/config.yaml`, solo exime de ese bloqueo. Trátalo como un agente con acceso amplio.
+
+La lista evita errores, pero **no aísla al agente**. Si autorizas `npm test`, puede ejecutar cualquier código escribiéndolo antes en un test.
+
+### Riesgo de `SUPERVISOR_SKIP_PERMISSIONS=true`
+
+El agente podrá ejecutar cualquier comando como tu usuario, sin que nadie lo revise. Un error, o unas instrucciones maliciosas en una dependencia, una web o el texto de una tarea, bastan para:
+
+- borrar o modificar archivos fuera del worktree;
+- leer las claves de ese usuario, incluidas la de Ashlar y la de `gh`, y enviarlas por la red;
+- subir a `main` o fusionar un PR con esas credenciales;
+- alcanzar otros equipos de tu red.
+
+Actívalo solo en una VM dedicada, sin datos ni claves que no puedas perder, con copia de seguridad y con la red limitada desde fuera de la VM.
+
+### Credenciales de GitHub
+
+El supervisor usa la sesión de `gh` de la VM. Al agente le retira las variables con tokens y le oculta la configuración de `gh`, los ayudantes de credenciales de git y SSH. Eso evita descuidos, pero el agente usa el mismo usuario de Linux y puede leer los archivos si se lo propone. Por el mismo motivo, el agente no puede descargar dependencias privadas por git.
+
+Un token clásico con permiso `repo` alcanza **todos** los repositorios de tu cuenta y permite fusionar. Para reducir el daño posible:
+
+- Protege `main` en GitHub con una regla que exija PR, sin excepciones para administradores. Impide subir directamente, pero no fusionar un PR con el token.
+- Usa un token fine-grained limitado a los repositorios necesarios, con escritura en Contents y Pull requests. Si el agente debe cambiar `.github/workflows`, necesita también Workflows.
+
+## Limpieza nocturna
+
+Borra los worktrees y las ramas `agent/` locales cuya rama remota ya no existe, y lo comunica a Ashlar. También borra las de PR cerrados sin fusionar, si se eliminó su rama remota. Conserva y registra:
+
+- las ramas que nunca se subieron, como las de tareas fallidas;
+- las que tienen commits sin subir o cambios sin commit;
+- las que Ashlar marca como `report_only`;
+- las ramas con un worktree que no es de este supervisor.
+
+Nunca borra ramas remotas. Activa **Automatically delete head branches** en GitHub para que desaparezcan al fusionar. Con la VM apagada a esa hora, la limpieza se hace al arrancar.
+
+Para descartar el trabajo de una tarea fallida, bórralo a mano. Se pierde lo que no se haya subido:
+
+```bash
+git worktree remove --force ~/.local/state/ashlar-supervisor/claude-code/worktrees/WEB-12
+git branch -D agent/WEB-12-titulo
+```
+
+## Comprobar la CLI
+
+Hazlo en la VM antes de activar el servicio y después de actualizar la CLI. Usa un repositorio de prueba:
+
+```bash
+echo 'Crea hola.txt y haz commit' | claude -p --permission-mode acceptEdits \
+  --allowedTools 'Bash(git add *)' 'Bash(git commit *)' | cat
+agy -p 'Crea hola.txt y haz commit' </dev/null | cat
+echo 'Crea hola.txt y haz commit' | hermes chat -Q --oneshot --query-file - | cat
+git log --stat -1
+```
+
+Debe terminar solo, con el commit hecho. Hay [informes](https://github.com/google-antigravity/antigravity-cli/issues/76) de versiones de `agy` que se cuelgan o no muestran nada sin una terminal. Por eso el supervisor se guía por el código de salida y los commits, no por el texto.
+
+## Problemas frecuentes
+
+Los eventos van a `journalctl` y la salida de cada agente a `logs/`, en la carpeta de datos.
+
+- **El servicio no arranca y muestra `Invalid configuration`:** corrige el archivo `.env` y reinicia el servicio. systemd no lo reintenta solo.
+- **`Cannot reach Ashlar`:** comprueba la dirección y la CA con el `curl` de arriba. Se reintenta con esperas cada vez mayores, hasta 15 minutos.
+- **`ASHLAR_API_KEY belongs to…`:** la clave es de otro agente.
+- **`task_skipped` con `no_repository`:** falta la ruta en los ajustes del tablero o no existe en la VM.
+- **`spawn claude ENOENT`:** la CLI no está en el `PATH` del servicio. Indica `SUPERVISOR_CLI_BIN`.
+- **«El agente terminó sin hacer cambios»:** suele faltar un comando en la lista. Míralo en la salida del agente.

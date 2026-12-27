@@ -16,6 +16,10 @@ Ashlar nunca toca los repositorios. Indica qué ramas se pueden limpiar; n8n o u
 
 Una rama sale de la lista cuando la local y la remota constan como `deleted` o `not_found`. Con `skipped` o `failed` sigue apareciendo.
 
+## Con el supervisor
+
+[`@ashlar/supervisor`](../packages/supervisor/README.md) borra cada noche sus worktrees y ramas `agent/` locales cuya rama remota ya no existe, y comunica el resultado. No borra ramas remotas: de eso se siguen encargando n8n, el script de ejemplo o GitHub al fusionar el PR.
+
 ## Script de ejemplo
 
 Para ejecutar en la VM de agentes, por ejemplo desde n8n por SSH. Necesita `curl`, `jq` y `git`. Con `verify`, solo borra ramas cuyos commits están en la rama por defecto.

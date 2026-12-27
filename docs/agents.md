@@ -53,6 +53,10 @@ El mismo archivo sirve MCP por HTTP en local con `--http --port 3333`.
 
 Otras herramientas: `list_sprints` y `get_sprint` para la planificación; `list_branch_cleanup` y `report_branch_cleanup` para las [ramas ya terminadas](branch-cleanup.md).
 
+## Sin supervisión
+
+[`@ashlar/supervisor`](../packages/supervisor/README.md) es un servicio de systemd para la VM de agentes. Reclama las tareas en «Por hacer» asignadas a su agente, lo lanza en un git worktree, abre el PR y mueve la tarea a «Por revisar».
+
 ## REST
 
 La misma API sin MCP. El esquema OpenAPI está en `/openapi.json` y la documentación interactiva en `/docs` del puerto web.
