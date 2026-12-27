@@ -40,11 +40,27 @@ export class Api {
     if (!review) throw new Error(`The board ${task.board} has no review status`);
     await this.client.post(`/tasks/${task.key}/move`, { status: review.id });
   }
+
+  /**
+   * Moves the task to the first blocked status and keeps its assignee. False if the board has
+   * none: that category is optional. Fails if the task changed after it was read.
+   */
+  async block({ key, board: boardKey, version }: Task): Promise<boolean> {
+    const board = await this.client.get<Board>(`/boards/${boardKey}`);
+    const blocked = board.statuses.find((status) => status.category === 'blocked');
+    if (!blocked) return false;
+    await this.client.patch(`/tasks/${key}`, { status: blocked.id, version });
+    return true;
+  }
 }
 
-/** The task was deleted, or someone else has it now: there is nothing left to do with it. */
+/**
+ * The task was deleted, or someone else has it now: there is nothing left to do with it.
+ * A version conflict only says that something changed: read the task again to know what.
+ */
 export const isLost = (error: unknown) =>
-  error instanceof ApiError && (error.status === 404 || error.status === 409);
+  error instanceof ApiError &&
+  (error.status === 404 || (error.status === 409 && error.code !== 'version_conflict'));
 
 /** The server understood the request and rejected it, as opposed to being unreachable. */
 export const isRejected = (error: unknown) =>

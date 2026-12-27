@@ -6,7 +6,7 @@ import { fetchOrigin, pushBranch } from '../src/git.ts';
 import { loop } from '../src/loop.ts';
 import { step } from '../src/run-task.ts';
 import type { TaskState } from '../src/state.ts';
-import { setup, sh } from './fixtures.ts';
+import { setup, sh, statusOf } from './fixtures.ts';
 
 const BRANCH = 'agent/WEB-1-anadir-busqueda';
 
@@ -68,7 +68,7 @@ describe('a task', () => {
   });
 });
 
-describe('failures give the task back, unassigned and with a comment', () => {
+describe('failures block the task, with a comment and still assigned', () => {
   it.each([
     ['no changes', ';', 'sin hacer cambios'],
     ['error', 'process.exit(3)', 'código 3'],
@@ -82,7 +82,11 @@ describe('failures give the task back, unassigned and with a comment', () => {
     const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
     t.agent.script = script;
     await step(t.deps);
-    expect(task).toMatchObject({ status: { category: 'todo' }, assignee: null });
+    expect(task).toMatchObject({
+      status: { category: 'blocked' },
+      assignee: { slug: 'claude-code' },
+    });
+    expect(t.server.calls).not.toContain('POST /tasks/WEB-1/release');
     expect(t.server.comments).toHaveLength(1);
     expect(t.server.comments[0]!.body).toContain(reason);
     expect(t.pullRequests).toEqual([]);
@@ -106,8 +110,75 @@ describe('failures give the task back, unassigned and with a comment', () => {
     t.agent.script = 'setInterval(() => {}, 1000)';
     setTimeout(() => t.stop.abort(), 1500);
     await loop(t.deps);
-    expect(task.assignee).toBeNull();
+    expect(task.status.category).toBe('blocked');
     expect(t.server.comments[0]!.body).toContain('se detuvo');
+  });
+});
+
+describe('a blocked task', () => {
+  async function failed(prepare?: (t: ReturnType<typeof setup>) => void) {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
+    t.agent.script = `require('fs').writeFileSync('half.txt', 'x'); process.exit(1)`;
+    prepare?.(t);
+    await step(t.deps);
+    return { ...t, task };
+  }
+
+  it('is retried in the same worktree when a person moves it to "to do"', async () => {
+    const t = await failed();
+    t.task.status = statusOf('todo');
+    t.agent.script = `require('fs').writeFileSync('rest.txt', 'y')`;
+    await step(t.deps);
+    expect(t.task.status.category).toBe('review');
+    const files = sh(t.remote, 'ls-tree', '--name-only', BRANCH).split('\n');
+    expect(files).toEqual(expect.arrayContaining(['half.txt', 'rest.txt']));
+  });
+
+  it('is released if the board has no blocked status', async () => {
+    const { task, server } = await failed((t) => {
+      t.server.statuses = t.server.statuses.filter(({ category }) => category !== 'blocked');
+    });
+    expect(task).toMatchObject({ status: { category: 'todo' }, assignee: null });
+    expect(server.comments).toHaveLength(1);
+  });
+
+  /** A person acts while the agent is running. */
+  const meanwhile = (act: (task: ReturnType<typeof setup>['server']['tasks'][0]) => void) =>
+    failed((t) => {
+      const command = t.deps.command;
+      t.deps.command = (prompt) => {
+        act(t.server.tasks[0]!);
+        return command(prompt);
+      };
+    });
+
+  it('stays where a person moved it', async () => {
+    const { task, store } = await meanwhile((item) => (item.status = statusOf('done')));
+    expect(task).toMatchObject({ status: { category: 'done' }, assignee: { slug: 'claude-code' } });
+    expect(store.load()).toBeNull();
+  });
+
+  it('stays with the person who took it', async () => {
+    const { task, server } = await meanwhile(
+      (item) => (item.assignee = { type: 'user', slug: 'user', name: 'Yo' }),
+    );
+    expect(task).toMatchObject({ status: { category: 'in_progress' }, assignee: { slug: 'user' } });
+    expect(server.comments).toEqual([]);
+  });
+
+  it('is read again if it changes at the last moment', async () => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'a');
+    t.agent.script = 'process.exit(1)';
+    t.server.failures = [{ match: /^PATCH/, status: 409, code: 'version_conflict' }];
+    await expect(step(t.deps)).rejects.toThrow('version_conflict');
+    t.server.failures = [];
+    task.status = statusOf('review');
+    await step(t.deps);
+    expect(task.status.category).toBe('review');
+    expect(t.server.comments).toHaveLength(1);
+    expect(t.store.load()).toBeNull();
   });
 });
 
@@ -131,12 +202,14 @@ describe('restarts and outages', () => {
     expect(task.status.category).toBe('review');
   });
 
-  it('gives back a task whose agent was interrupted', async () => {
+  it('blocks a task whose agent was interrupted', async () => {
     const t = setup();
-    const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
+    const task = t.server.addTask('WEB-1', 'Añadir búsqueda', {
+      status: statusOf('in_progress'),
+    });
     t.store.save(pending(t, 'running'));
     await step(t.deps);
-    expect(task.assignee).toBeNull();
+    expect(task.status.category).toBe('blocked');
     expect(t.agent.prompts).toEqual([]);
   });
 
@@ -158,16 +231,16 @@ describe('restarts and outages', () => {
     t.deps.openPullRequest = () => Promise.reject(new Error('gh: https://me:tok@github.com'));
     for (let attempt = 1; attempt < 5; attempt++) await expect(step(t.deps)).rejects.toThrow();
     await step(t.deps);
-    expect(task.assignee).toBeNull();
+    expect(task.status.category).toBe('blocked');
     expect(t.server.comments[0]!.body).toContain('No se pudo publicar');
     expect(t.server.comments[0]!.body).not.toContain('tok@');
   });
 
-  it('comments only once if the release has to be repeated', async () => {
+  it('comments only once if blocking has to be repeated', async () => {
     const t = setup();
     t.server.addTask('WEB-1', 'a');
     t.agent.script = 'process.exit(1)';
-    t.server.failures = [{ match: /\/release/, status: 502 }];
+    t.server.failures = [{ match: /^PATCH/, status: 502 }];
     await expect(step(t.deps)).rejects.toThrow();
     t.server.failures = [];
     await step(t.deps);

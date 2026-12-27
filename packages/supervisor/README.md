@@ -9,7 +9,10 @@ Servicio de systemd para la VM de agentes. Hace una tarea cada vez:
 
 El supervisor nunca fusiona un PR y solo sube ramas `agent/`, nunca `main` y nunca con `--force`.
 
-Si algo falla, deja un comentario con el motivo y suelta la tarea. Queda en «Por hacer» **sin asignar**, para no repetirla en bucle. Asígnala de nuevo cuando quieras que lo reintente: seguirá en el mismo worktree.
+Si algo falla, deja un comentario con el motivo y mueve la tarea a «Bloqueado», sin cambiar el agente asignado. Para reintentarla, muévela a «Por hacer»: el supervisor la reclamará de nuevo y seguirá en el mismo worktree.
+
+- Usa el primer estado de categoría `blocked` del tablero, aunque tenga otro nombre. Si no hay ninguno, suelta la tarea: queda en «Por hacer» **sin asignar**, para no repetirla en bucle, y se reintenta al asignarla de nuevo.
+- Si entretanto has movido o reasignado la tarea, la deja como está.
 
 ## Requisitos
 
@@ -46,7 +49,7 @@ journalctl --user -u ashlar-supervisor@claude-code -f
 
 Debe aparecer `"event":"connected"`. Para otro agente, crea su archivo `.env` y activa otra instancia, por ejemplo `ashlar-supervisor@hermes`.
 
-Para actualizar, copia el nuevo `ashlar-supervisor.js` y ejecuta `systemctl --user restart ashlar-supervisor@claude-code`. Si hay una tarea en curso, se detiene y se suelta.
+Para actualizar, copia el nuevo `ashlar-supervisor.js` y ejecuta `systemctl --user restart ashlar-supervisor@claude-code`. Si hay una tarea en curso, se detiene y queda bloqueada.
 
 ## Configuración
 

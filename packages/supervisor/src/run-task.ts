@@ -175,21 +175,27 @@ async function publish(deps: Deps, state: TaskState): Promise<void> {
   log('info', 'task_published', { task: state.task, prUrl });
 }
 
-/** Explains the failure and releases the task. It stays unassigned, so it is not retried. */
+/**
+ * Explains the failure and blocks the task until a person moves it. Without a blocked status
+ * it is released instead: it goes back to "to do" unassigned, so it is not retried either.
+ */
 async function giveBack(deps: Deps, state: TaskState, reason: string): Promise<void> {
   const { api, config, store, log } = deps;
   const returning: TaskState = { ...state, phase: 'returning', reason };
   store.save(returning);
   log('error', 'task_failed', { task: state.task, reason });
   try {
-    const { assignee } = await api.task(state.task);
-    if (assignee?.slug === config.agent) {
+    const task = await api.task(state.task);
+    if (task.assignee?.slug === config.agent) {
       if (!returning.commented) {
         const kept = `El trabajo sin publicar, si lo hay, sigue en \`${state.worktree}\`.`;
         await api.comment(state.task, `No he podido terminar la tarea. ${reason}\n\n${kept}`);
         store.save({ ...returning, commented: true });
       }
-      await api.release(state.task);
+      // If a person already moved it, their decision stands.
+      if (task.status.category === 'in_progress' && !(await api.block(task))) {
+        await api.release(state.task);
+      }
     }
   } catch (error) {
     if (!isLost(error)) throw error;
