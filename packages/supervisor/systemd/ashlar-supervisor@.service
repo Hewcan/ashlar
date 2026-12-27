@@ -12,7 +12,7 @@ ExecStart=/usr/bin/flock --nonblock --no-fork %t/ashlar-supervisor-%i.lock /usr/
 Restart=on-failure
 RestartSec=30
 RestartPreventExitStatus=78
-# Only the supervisor gets SIGTERM: it stops the agent and gives the task back.
+# Only the supervisor gets SIGTERM: it stops the agent and blocks the task.
 KillMode=mixed
 TimeoutStopSec=90
 NoNewPrivileges=yes

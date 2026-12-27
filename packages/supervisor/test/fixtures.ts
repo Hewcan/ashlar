@@ -44,15 +44,19 @@ interface FakeTask {
   priority: string;
   branch: string | null;
   prUrl: string | null;
+  version: number;
   status: { name: string; category: string };
   assignee: { type: string; slug: string; name: string } | null;
 }
 
-const STATUSES = ['todo', 'in_progress', 'review', 'done'].map((category) => ({
+const STATUSES = ['todo', 'blocked', 'in_progress', 'review', 'done'].map((category) => ({
   id: `status-${category}`,
   name: category,
   category,
 }));
+
+export const statusOf = (category: string) =>
+  STATUSES.find((status) => status.category === category)!;
 
 /** In-memory version of the endpoints the supervisor uses. */
 export class FakeServer {
@@ -64,6 +68,7 @@ export class FakeServer {
   /** Answers with this error to the matching calls. */
   failures: { match: RegExp; status: number; code?: string }[] = [];
   offline = false;
+  statuses = STATUSES;
 
   constructor(readonly repo: string) {}
 
@@ -76,7 +81,8 @@ export class FakeServer {
       priority: 'medium',
       branch: null,
       prUrl: null,
-      status: STATUSES[0]!,
+      version: 1,
+      status: statusOf('todo'),
       assignee: { type: 'agent', slug: 'claude-code', name: 'Claude Code' },
       ...changes,
     };
@@ -108,7 +114,12 @@ export class FakeServer {
     query: URLSearchParams,
     body: Record<string, string>,
   ): unknown {
-    const board = { key: 'WEB', repoPath: this.repo, defaultBranch: 'main', statuses: STATUSES };
+    const board = {
+      key: 'WEB',
+      repoPath: this.repo,
+      defaultBranch: 'main',
+      statuses: this.statuses,
+    };
     if (call === 'GET /me') return { agent: 'claude-code' };
     if (call === 'GET /boards') return [board];
     if (call === 'GET /boards/WEB') return board;
@@ -125,11 +136,16 @@ export class FakeServer {
     switch (call.replace(key, ':key')) {
       case 'GET /tasks/:key':
         return task;
+      case 'PATCH /tasks/:key':
+        if (Number(body.version) !== task.version) throw new Error('version_conflict');
+        task.status = STATUSES.find(({ id }) => id === body.status)!;
+        task.version++;
+        return task;
       case 'POST /tasks/:key/claim':
-        task.status = STATUSES[1]!;
+        task.status = statusOf('in_progress');
         return task;
       case 'POST /tasks/:key/release':
-        Object.assign(task, { status: STATUSES[0], assignee: null });
+        Object.assign(task, { status: statusOf('todo'), assignee: null });
         return task;
       case 'PUT /tasks/:key/branch':
         return Object.assign(task, body);

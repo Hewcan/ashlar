@@ -141,6 +141,25 @@ describe('claiming tasks', () => {
     expect((await admin.post(`/tasks/${task.key}/claim`)).body.assignee.slug).toBe('user');
   });
 
+  it('lets the agent block its task and claim it again once it is back in "to do"', async () => {
+    const agent = using(claude.secret);
+    const { key } = await newTask();
+    const claimed = (await agent.post(`/tasks/${key}/claim`)).body;
+    const change = { status: 'Bloqueado', version: claimed.version };
+    // A comment must not count as a concurrent change.
+    await agent.post(`/tasks/${key}/comments`, { body: 'No he podido' });
+    expect((await agent.patch(`/tasks/${key}`, change)).body).toMatchObject({
+      status: { category: 'blocked' },
+      assignee: { slug: 'claude-code' },
+    });
+    expect((await agent.patch(`/tasks/${key}`, change)).body.code).toBe('version_conflict');
+    await admin.post(`/tasks/${key}/move`, { status: 'Por hacer' });
+    expect((await agent.post(`/tasks/${key}/claim`)).body).toMatchObject({
+      status: { category: 'in_progress' },
+      assignee: { slug: 'claude-code' },
+    });
+  });
+
   it('releases tasks', async () => {
     const task = await newTask();
     await using(claude.secret).post(`/tasks/${task.key}/claim`);
