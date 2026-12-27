@@ -30,6 +30,23 @@ describe('a task', () => {
     expect(await step(t.deps)).toBe(false);
   });
 
+  it('stays in progress, with a comment, if the board has no review status', async () => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'a');
+    t.server.statuses = t.server.statuses.filter(({ category }) => category !== 'review');
+    await step(t.deps);
+    const prUrl = 'https://github.com/x/y/pull/1';
+    expect(task).toMatchObject({
+      status: { category: 'in_progress' },
+      assignee: { slug: 'claude-code' },
+      prUrl,
+    });
+    expect(t.server.comments).toHaveLength(1);
+    expect(t.server.comments[0]!.body).toContain(prUrl);
+    expect(t.store.load()).toBeNull();
+    expect(await step(t.deps)).toBe(false);
+  });
+
   it('takes the most urgent one first', async () => {
     const t = setup();
     t.server.addTask('WEB-1', 'a');

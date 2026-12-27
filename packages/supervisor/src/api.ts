@@ -33,12 +33,16 @@ export class Api {
     return (await this.client.get<TaskPage>(`/tasks?${query}`)).items;
   }
 
-  /** Statuses can be renamed, so the target is the first one of the review category. */
-  async moveToReview(task: Task): Promise<void> {
+  /**
+   * Statuses can be renamed, so the target is the first one of the review category. False if
+   * the board has none: that category is optional.
+   */
+  async moveToReview(task: Task): Promise<boolean> {
     const board = await this.client.get<Board>(`/boards/${task.board}`);
     const review = board.statuses.find((status) => status.category === 'review');
-    if (!review) throw new Error(`The board ${task.board} has no review status`);
+    if (!review) return false;
     await this.client.post(`/tasks/${task.key}/move`, { status: review.id });
+    return true;
   }
 
   /**

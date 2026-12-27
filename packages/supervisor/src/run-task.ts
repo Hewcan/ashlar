@@ -165,7 +165,13 @@ async function publish(deps: Deps, state: TaskState): Promise<void> {
     const task = await api.setBranch(state.task, { branch: state.branch, prUrl });
     // If a person moved or reassigned the task in the meantime, their decision stands.
     if (task.status.category === 'in_progress' && task.assignee?.slug === config.agent) {
-      await api.moveToReview(task);
+      if (!(await api.moveToReview(task))) {
+        const why = 'La tarea sigue en curso porque el tablero no tiene un estado de revisión.';
+        await api.comment(
+          state.task,
+          `He terminado y el PR está listo para revisar: ${prUrl}\n\n${why}`,
+        );
+      }
     }
   } catch (error) {
     if (!isLost(error)) throw error;

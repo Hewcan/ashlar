@@ -5,7 +5,7 @@ Servicio de systemd para la VM de agentes. Hace una tarea cada vez:
 1. Busca las tareas en «Por hacer» asignadas a su agente y reclama la más prioritaria.
 2. Crea un git worktree con la rama `agent/WEB-12-titulo`.
 3. Lanza el agente (Claude Code, Antigravity CLI o Hermes) sin interacción y con un tiempo máximo.
-4. Sube la rama, abre un PR con `gh` y mueve la tarea a «Por revisar».
+4. Sube la rama, abre un PR con `gh` y mueve la tarea a «Por revisar». Si el tablero no tiene ningún estado de categoría `review`, la deja en curso con un comentario y el enlace al PR.
 
 El supervisor nunca fusiona un PR y solo sube ramas `agent/`, nunca `main` y nunca con `--force`.
 
