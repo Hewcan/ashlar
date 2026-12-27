@@ -19,9 +19,9 @@ async function admin(sql: string): Promise<void> {
   await client.end();
 }
 
-export async function createTestDb() {
+export async function createTestDb(template = TEMPLATE) {
   const name = `ashlar_test_${randomBytes(6).toString('hex')}`;
-  await admin(`create database ${name} template ${TEMPLATE}`);
+  await admin(`create database ${name} template ${template}`);
   const { db, pool } = createDb(urlFor(name));
   return {
     db,

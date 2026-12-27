@@ -57,6 +57,7 @@ export const workerHeartbeats = pgTable('worker_heartbeats', {
 
 export const statusCategory = pgEnum('status_category', [
   'backlog',
+  'blocked',
   'todo',
   'in_progress',
   'review',

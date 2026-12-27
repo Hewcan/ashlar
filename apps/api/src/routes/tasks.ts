@@ -114,7 +114,8 @@ export async function taskRoutes(app: App, { db }: AppDeps): Promise<void> {
         summary: 'Claim a task',
         description:
           'Atomically assigns the task to the agent of the API key and moves it to "in progress". ' +
-          'Answers 409 `already_claimed` with the current `holder` if someone else has it.',
+          'Answers 409 `already_claimed` with the current `holder` if someone else has it, ' +
+          'and `not_claimable` if the task is blocked, in review or done.',
         params: taskParams,
         response: { 200: taskSchema },
       },

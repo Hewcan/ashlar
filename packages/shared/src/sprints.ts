@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { statusCategorySchema } from './boards.ts';
 import { isoDate } from './common.ts';
 
 export const SPRINT_STATUSES = ['planned', 'active', 'closed'] as const;
@@ -18,7 +19,7 @@ const sprintTaskSchema = z.object({
   key: z.string(),
   title: z.string(),
   status: z.string(),
-  category: z.enum(['backlog', 'todo', 'in_progress', 'review', 'done']),
+  category: statusCategorySchema,
   assignee: z.string().nullable(),
   estimate: z.number().nullable(),
 });

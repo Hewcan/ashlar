@@ -1,12 +1,20 @@
 import { z } from 'zod';
 import { isoDate } from './common.ts';
 
-export const STATUS_CATEGORIES = ['backlog', 'todo', 'in_progress', 'review', 'done'] as const;
+export const STATUS_CATEGORIES = [
+  'backlog',
+  'blocked',
+  'todo',
+  'in_progress',
+  'review',
+  'done',
+] as const;
 export const statusCategorySchema = z.enum(STATUS_CATEGORIES);
 export type StatusCategory = z.infer<typeof statusCategorySchema>;
 
 export const DEFAULT_STATUSES: { name: string; category: StatusCategory; color: string }[] = [
   { name: 'Backlog', category: 'backlog', color: '#8A8378' },
+  { name: 'Bloqueado', category: 'blocked', color: '#A3302A' },
   { name: 'Por hacer', category: 'todo', color: '#C99A2E' },
   { name: 'En curso', category: 'in_progress', color: '#C2562B' },
   { name: 'Por revisar', category: 'review', color: '#7D5A7B' },

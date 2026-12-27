@@ -11,6 +11,7 @@ describe('boards', () => {
     expect(web.agent.slug).toBe('claude-code');
     expect(web.statuses.map((s: { name: string }) => s.name)).toEqual([
       'Backlog',
+      'Bloqueado',
       'Por hacer',
       'En curso',
       'Por revisar',

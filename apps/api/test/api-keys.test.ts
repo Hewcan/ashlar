@@ -130,6 +130,10 @@ describe('claiming tasks', () => {
     expect((await using(claude.secret).post(`/tasks/${done.key}/claim`)).body.code).toBe(
       'not_claimable',
     );
+    const blocked = await newTask('WEB', { status: 'Bloqueado' });
+    expect((await using(claude.secret).post(`/tasks/${blocked.key}/claim`)).body.code).toBe(
+      'not_claimable',
+    );
     const task = await newTask();
     expect((await using(n8n.secret).post(`/tasks/${task.key}/claim`)).body.code).toBe(
       'not_an_agent',

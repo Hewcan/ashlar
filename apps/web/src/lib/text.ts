@@ -16,6 +16,7 @@ export const PRIORITY_LABELS: Record<Priority, string> = {
 
 export const CATEGORY_LABELS: Record<StatusCategory, string> = {
   backlog: 'Backlog',
+  blocked: 'Bloqueado',
   todo: 'Pendiente',
   in_progress: 'En curso',
   review: 'Revisión',

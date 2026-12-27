@@ -373,7 +373,7 @@ export async function claimTask(db: Db, principal: Principal, key: string): Prom
     if (holder && !mine) {
       throw conflict('already_claimed', `The task is assigned to ${holder}`, { holder });
     }
-    if (from.category === 'review' || from.category === 'done') {
+    if (['blocked', 'review', 'done'].includes(from.category)) {
       throw conflict('not_claimable', `The task is in "${from.name}"`);
     }
     const to =

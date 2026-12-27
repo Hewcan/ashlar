@@ -88,6 +88,17 @@ describe('sprint membership', () => {
     expect((await admin.get(`/tasks?board=${b.key}&sprint=none`)).body.total).toBe(1);
   });
 
+  it('keeps blocked tasks in their sprint', async () => {
+    const b = await setup();
+    const task = await b.create({ sprint: 'next' });
+    const moved = await admin.post(`/tasks/${task.key}/move`, { status: 'Bloqueado' });
+    expect(moved.body).toMatchObject({
+      sprint: { status: 'planned' },
+      status: { category: 'blocked' },
+    });
+    expect((await b.create({ status: 'Bloqueado' })).sprint.status).toBe('active');
+  });
+
   it('can be switched off and on again', async () => {
     const b = await setup();
     const task = await b.create({ status: 'Por hacer' });

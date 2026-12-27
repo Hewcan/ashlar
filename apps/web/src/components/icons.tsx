@@ -6,6 +6,7 @@ import {
   CircleCheck,
   CircleDashed,
   CircleDot,
+  CircleX,
   Equal,
   Eye,
   TriangleAlert,
@@ -14,6 +15,7 @@ import { PRIORITY_LABELS } from '../lib/text.ts';
 
 const CATEGORY_ICONS = {
   backlog: CircleDashed,
+  blocked: CircleX,
   todo: Circle,
   in_progress: CircleDot,
   review: Eye,

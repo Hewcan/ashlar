@@ -30,6 +30,8 @@ Los esquemas viven en `packages/shared`. Errores: `application/problem+json` (`P
 | `DELETE /tasks/:key/comments/:id`       |                         | `{ ok }`                                                         |
 | `GET /tasks/:key/activity`              |                         | `Activity[]` (recientes primero)                                 |
 
+Categorías de estado: `backlog`, `blocked`, `todo`, `in_progress`, `review` y `done`. Los tableros nuevos tienen un estado de cada una; `blocked` y `review` son opcionales y se pueden borrar.
+
 Duplicados: `409 board_key_taken`, `409 name_taken`. Referencias desconocidas: `400 unknown_status`, `unknown_agent`, `unknown_task`.
 
 ## API keys, auditoría y reclamar
@@ -44,6 +46,8 @@ Duplicados: `409 board_key_taken`, `409 name_taken`. Referencias desconocidas: `
 | `PATCH /api-keys/:id`                  | `apiKeyUpdateSchema` | `ApiKey` (solo web)                                                |
 | `POST /api-keys/:id/rotate`, `/revoke` | `apiKeyRotateSchema` | `ApiKeySecret`, `ApiKey` (solo web)                                |
 | `GET /audit`                           | `auditQuerySchema`   | `AuditEntry[]` (solo web)                                          |
+
+`not_claimable`: la tarea está en un estado de categoría `blocked`, `review` o `done`.
 
 ## Webhooks (permiso de administración en el tablero)
 
