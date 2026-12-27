@@ -122,6 +122,7 @@ Entra como `admin` con la `ADMIN_PASSWORD` que hayas puesto. Antes de subir camb
 
 - [Desplegar, actualizar y hacer copias](docs/deploy.md)
 - [Conectar agentes y MCP](docs/agents.md)
+- [Supervisor: agentes sin supervisión](packages/supervisor/README.md)
 - [Webhooks y n8n](docs/webhooks.md)
 - [Limpieza de ramas](docs/branch-cleanup.md)
 - [Contrato de la API](docs/api-contract.md)

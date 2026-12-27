@@ -17,7 +17,12 @@ export default defineConfig({
         },
       },
       {
-        test: { name: 'packages', include: ['packages/*/test/**/*.test.ts'], maxWorkers },
+        test: {
+          name: 'packages',
+          include: ['packages/*/test/**/*.test.ts'],
+          testTimeout: 15_000,
+          maxWorkers,
+        },
       },
       {
         extends: 'apps/web/vite.config.ts',

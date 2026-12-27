@@ -126,6 +126,7 @@ In Spanish:
 
 - [Deployment, updates and backups](docs/deploy.md)
 - [Connecting agents and MCP](docs/agents.md)
+- [Supervisor: unattended agents](packages/supervisor/README.md)
 - [Webhooks and n8n](docs/webhooks.md)
 - [Branch cleanup](docs/branch-cleanup.md)
 - [API contract](docs/api-contract.md)

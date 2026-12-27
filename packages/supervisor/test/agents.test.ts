@@ -1,0 +1,122 @@
+import type { Comment, Task } from '@ashlar/shared';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { agentCommand, agentEnv, buildPrompt, runAgent } from '../src/agents.ts';
+import { openPullRequest } from '../src/github.ts';
+import { testConfig } from './fixtures.ts';
+
+describe('command line', () => {
+  it('gives Claude Code the allowed commands and never the ones that publish', () => {
+    const { args, input } = agentCommand(testConfig(), 'hola');
+    expect(input).toBe('hola');
+    expect(args).not.toContain('--dangerously-skip-permissions');
+    const allowed = args.slice(
+      args.indexOf('--allowedTools') + 1,
+      args.indexOf('--disallowedTools'),
+    );
+    expect(allowed).toEqual([
+      'Bash(git status)',
+      'Bash(git status *)',
+      'Bash(npm test)',
+      'Bash(npm test *)',
+    ]);
+    expect(args.slice(args.indexOf('--disallowedTools'))).toContain('Bash(git push *)');
+  });
+
+  it.each([
+    ['claude', '--dangerously-skip-permissions'],
+    ['antigravity', '--dangerously-skip-permissions'],
+    ['hermes', '--yolo'],
+  ] as const)('%s skips permissions only when told to', (cli, flag) => {
+    expect(agentCommand(testConfig({ cli }), 'x').args).not.toContain(flag);
+    expect(agentCommand(testConfig({ cli, skipPermissions: true }), 'x').args).toContain(flag);
+  });
+});
+
+it('removes the credentials from the environment of the agent', () => {
+  const env = agentEnv(
+    {
+      PATH: '/bin',
+      ASHLAR_API_KEY: 'a',
+      SUPERVISOR_AGENT: 'b',
+      GH_TOKEN: 'c',
+      GITHUB_TOKEN: 'd',
+      SSH_AUTH_SOCK: 'e',
+      ANTHROPIC_API_KEY: 'needed',
+    },
+    '/empty',
+  );
+  expect(env).toMatchObject({
+    PATH: '/bin',
+    ANTHROPIC_API_KEY: 'needed',
+    GH_CONFIG_DIR: '/empty',
+  });
+  for (const name of [
+    'ASHLAR_API_KEY',
+    'SUPERVISOR_AGENT',
+    'GH_TOKEN',
+    'GITHUB_TOKEN',
+    'SSH_AUTH_SOCK',
+  ]) {
+    expect(env).not.toHaveProperty(name);
+  }
+});
+
+it('limits the size of the prompt', () => {
+  const task = { key: 'WEB-1', title: 'T', description: 'ñ'.repeat(100_000) } as Task;
+  const comments = [{ author: { name: 'Yo' }, body: 'c' }] as Comment[];
+  expect(Buffer.byteLength(buildPrompt(task, comments, 'agent/WEB-1-t'))).toBeLessThan(110_000);
+});
+
+describe('pull requests', () => {
+  const pr = { branch: 'agent/WEB-1-t', base: 'main', title: 'T', body: 'B' };
+  const fakeGh = (open: string) => {
+    const calls: string[][] = [];
+    const exec = async (_file: string, args: string[]) => {
+      calls.push(args);
+      return args[1] === 'list' ? open : 'https://github.com/x/y/pull/7';
+    };
+    return { calls, exec };
+  };
+
+  it('creates one, and only ever lists or creates', async () => {
+    const { calls, exec } = fakeGh('[]');
+    expect(await openPullRequest('/r', pr, exec)).toBe('https://github.com/x/y/pull/7');
+    expect(calls.map((args) => args.slice(0, 2).join(' '))).toEqual(['pr list', 'pr create']);
+  });
+
+  it('reuses the open one', async () => {
+    const { calls, exec } = fakeGh('[{"url":"https://github.com/x/y/pull/3"}]');
+    expect(await openPullRequest('/r', pr, exec)).toBe('https://github.com/x/y/pull/3');
+    expect(calls).toHaveLength(1);
+  });
+});
+
+// Windows has no process groups. The service only runs on Linux.
+it.skipIf(process.platform === 'win32')('stops everything the agent started', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ashlar-supervisor-'));
+  try {
+    // Both ignore SIGTERM, so only SIGKILL to the whole group ends them.
+    const script = `trap '' TERM; sleep 300 & echo $! > pid; wait; sleep 300`;
+    const result = await runAgent(
+      { file: 'sh', args: ['-c', script] },
+      {
+        cwd: dir,
+        env: process.env,
+        logFile: join(dir, 'log'),
+        timeoutMs: 500,
+        signal: new AbortController().signal,
+        killAfterMs: 500,
+      },
+    );
+    expect(result).toEqual({ status: 'timeout' });
+    const pid = readFileSync(join(dir, 'pid'), 'utf8').trim();
+    const running = () =>
+      existsSync(`/proc/${pid}/stat`) && !/\) Z/.test(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+    await expect.poll(running).toBe(false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

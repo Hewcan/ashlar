@@ -1,0 +1,21 @@
+# User unit: one instance per agent, such as ashlar-supervisor@claude-code
+[Unit]
+Description=Ashlar supervisor (%i)
+Documentation=https://github.com/Hewcan/ashlar/tree/main/packages/supervisor
+StartLimitIntervalSec=0
+
+[Service]
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+EnvironmentFile=%h/.config/ashlar-supervisor/%i.env
+# --no-fork: node replaces flock, so that it receives the signals of systemd.
+ExecStart=/usr/bin/flock --nonblock --no-fork %t/ashlar-supervisor-%i.lock /usr/bin/env node %h/.local/lib/ashlar-supervisor/ashlar-supervisor.js
+Restart=on-failure
+RestartSec=30
+RestartPreventExitStatus=78
+# Only the supervisor gets SIGTERM: it stops the agent and gives the task back.
+KillMode=mixed
+TimeoutStopSec=90
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

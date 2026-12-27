@@ -2,6 +2,17 @@ import type { Problem } from '@ashlar/shared';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
+/** The API answered with an error. Without an answer, `request` throws a plain Error. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
+
 /** Minimal REST client: it knows nothing about tasks, only how to talk to the API. */
 export class AshlarClient {
   readonly #baseUrl: string;
@@ -27,10 +38,16 @@ export class AshlarClient {
         signal: AbortSignal.timeout(20_000),
       });
     } catch (error) {
-      throw new Error(`Cannot reach Ashlar at ${this.#baseUrl}: ${(error as Error).message}`);
+      // fetch only says "fetch failed": the reason, such as an unknown CA, is in the cause.
+      const { message, cause } = error as Error;
+      const reason = cause instanceof Error ? `${message} (${cause.message})` : message;
+      throw new Error(`Cannot reach Ashlar at ${this.#baseUrl}: ${reason}`);
     }
     const data: unknown = await response.json().catch(() => undefined);
-    if (!response.ok) throw new Error(describe(response.status, data as Problem | undefined));
+    if (!response.ok) {
+      const problem = data as Problem | undefined;
+      throw new ApiError(describe(response.status, problem), response.status, problem?.code);
+    }
     return data as T;
   }
 
