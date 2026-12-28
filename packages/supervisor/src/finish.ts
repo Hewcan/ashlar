@@ -1,5 +1,7 @@
-import { isLost } from './api.ts';
+import { ApiError } from '@ashlar/mcp';
+import { isLost, isOutage, isRejected } from './api.ts';
 import type { Deps } from './deps.ts';
+import { OutputTooLargeError } from './exec.ts';
 import { forbiddenReason } from './forbidden.ts';
 import * as git from './git.ts';
 import type { AgentRun } from './launch.ts';
@@ -7,7 +9,7 @@ import { messageOf } from './log.ts';
 import { noQuota } from './output.ts';
 import { EVERY_TASK, type TaskState, type Wait } from './state.ts';
 
-const MAX_PUBLISH_ATTEMPTS = 5;
+const MAX_ATTEMPTS = 5;
 
 /** Publishes the answer of the agent, once. */
 export async function publishReport(
@@ -51,13 +53,7 @@ export async function publish(deps: Deps, ready: TaskState): Promise<void> {
       ].join('\n\n'),
     });
   } catch (error) {
-    const attempts = state.attempts + 1;
-    if (attempts >= MAX_PUBLISH_ATTEMPTS) {
-      const reason = `No se pudo publicar la rama \`${state.branch}\`: ${messageOf(error)}`;
-      return giveBack(deps, state, reason);
-    }
-    store.save({ ...state, attempts });
-    throw error;
+    throw new Error(`No se pudo publicar la rama \`${state.branch}\`: ${messageOf(error)}`);
   }
   try {
     const task = await api.setBranch(state.task, { branch: state.branch, prUrl });
@@ -78,6 +74,53 @@ export async function publish(deps: Deps, ready: TaskState): Promise<void> {
   store.clear();
   store.clearWaits(state.task, EVERY_TASK);
   log('info', 'task_published', { task: state.task, prUrl });
+}
+
+/** A version conflict is solved by reading the task again. */
+const isFinal = (error: unknown) =>
+  error instanceof OutputTooLargeError ||
+  (isRejected(error) && !(error instanceof ApiError && error.code === 'version_conflict'));
+
+/**
+ * The pending task could not go on. Throws the error if it must be tried again; otherwise blocks
+ * the task, so that it does not hold up the others.
+ */
+export async function handleFailure(deps: Deps, state: TaskState, error: unknown): Promise<void> {
+  const { api, config, store, log } = deps;
+  // An internal error can also be an outage, such as the database: then nothing else works.
+  const works = () =>
+    api.whoami().then(
+      () => true,
+      () => false,
+    );
+  if (isOutage(error) || !(await works())) throw error;
+
+  const failedIn = `${state.phase}-${state.round ?? 0}`;
+  const attempts = (state.failedIn === failedIn ? state.attempts : 0) + 1;
+  if (!isFinal(error) && attempts < MAX_ATTEMPTS) {
+    store.save({ ...state, attempts, failedIn });
+    throw error;
+  }
+  if (state.phase !== 'returning') {
+    const failed: TaskState = {
+      ...state,
+      commented: false,
+      // The comment of this phase is the plan itself.
+      reported: state.reported || (state.phase === 'planned' && state.commented),
+      unclaimed: state.phase === 'claiming',
+      // The report may be what the server rejects.
+      report: isRejected(error) ? undefined : state.report,
+    };
+    return giveBack(deps, failed, messageOf(error));
+  }
+  // It cannot even be blocked.
+  log('error', 'task_abandoned', { task: state.task, reason: messageOf(error) });
+  if (state.unclaimed) {
+    // Without a wait it would be taken again at once.
+    const until = Date.now() + config.quotaWaitMs;
+    store.waits = { ...store.waits, [state.task]: { until, failures: 0 } };
+  }
+  store.clear();
 }
 
 /** Explains the failure and gives the task back. */
@@ -152,13 +195,19 @@ export async function handBack(
     const task = await api.task(state.task);
     if (task.assignee?.slug === config.agent) {
       if (!state.commented) {
-        await api.comment(state.task, comment);
-        store.save({ ...state, commented: true });
+        try {
+          await api.comment(state.task, comment);
+          store.save({ ...state, commented: true });
+        } catch (error) {
+          // Blocking the task matters more than the comment. The reason is also in the log.
+          if (state.phase !== 'returning' || isLost(error) || !isRejected(error)) throw error;
+          log('warn', 'comment_rejected', { task: state.task, reason: messageOf(error) });
+        }
       }
       // If a person already moved it, their decision stands.
-      if (task.status.category === 'in_progress' && !(await api[target](task))) {
-        await api.release(state.task);
-      }
+      const { category } = task.status;
+      const untouched = category === 'in_progress' || (state.unclaimed && category === 'todo');
+      if (untouched && !(await api[target](task))) await api.release(state.task);
     }
   } catch (error) {
     if (!isLost(error)) throw error;

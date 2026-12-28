@@ -7,6 +7,7 @@ import {
   finishPostponing,
   giveBack,
   handBack,
+  handleFailure,
   postpone,
   publish,
   publishReport,
@@ -21,6 +22,17 @@ import { EVERY_TASK, type TaskState } from './state.ts';
 /** Does one unit of work: resumes the pending task or takes a new one. False if there is none. */
 export async function step(deps: Deps): Promise<boolean> {
   const pending = deps.store.load();
+  try {
+    return await advance(deps, pending);
+  } catch (error) {
+    const state = deps.store.load();
+    if (!state) throw error;
+    await handleFailure(deps, state, error);
+    return true;
+  }
+}
+
+async function advance(deps: Deps, pending: TaskState | null): Promise<boolean> {
   if (!pending) return takeNext(deps);
   if (pending.phase === 'reviewing' && isWaiting(deps, EVERY_TASK)) {
     await publishReport(deps, pending); // In case it could not be published before.

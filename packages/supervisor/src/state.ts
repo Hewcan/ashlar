@@ -25,9 +25,13 @@ export interface TaskState {
   base: string;
   repo: string;
   worktree: string;
-  /** Failed attempts to push or open the pull request. */
+  /** Failed attempts in a row of `failedIn`. Outages do not count. */
   attempts: number;
+  /** Phase and round that `attempts` belongs to: in any other, the count starts again. */
+  failedIn?: string;
   reason?: string;
+  /** Given back without a confirmed claim, so it may still be in "to do". */
+  unclaimed?: boolean;
   commented?: boolean;
   /** Comment waiting to be published, such as the final answer of the agent. */
   report?: string;

@@ -186,6 +186,15 @@ describe('a review that fails is never an approval', () => {
     expect(t.task.status.category).toBe('blocked');
     expect(t.bodies()[0]).toContain('demasiado grande');
   });
+
+  it('a diff over the limit of the buffer blocks the task at once', async () => {
+    const t = reviewed(APPROVED);
+    t.agent.script = `require('fs').writeFileSync('big.txt', 'line\\n'.repeat(7_000_000));${WORK}`;
+    await step(t.deps);
+    expect(t.reviewer.messages).toEqual([]);
+    expect(t.task.status.category).toBe('blocked');
+    expect(t.bodies()[0]).toContain('supera 32 MB');
+  });
 });
 
 describe('a reviewer without quota or session', () => {
