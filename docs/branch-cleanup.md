@@ -12,6 +12,8 @@ Ashlar nunca toca los repositorios. Indica qué ramas se pueden limpiar; n8n o u
 | `verify`      | No consta si está fusionada                                     | Comprobarlo y borrar solo si lo está |
 | `report_only` | Sin fusionar, rama por defecto o en uso por otra tarea abierta  | No borrar                            |
 
+Los nombres no válidos o con `refs/` guardados antes de que se validaran también salen como `report_only`.
+
 4. El resultado se envía a `POST /api/v1/tasks/{key}/cleanup-result`. Por MCP: `report_branch_cleanup`.
 
 Una rama sale de la lista cuando la local y la remota constan como `deleted` o `not_found`. Con `skipped` o `failed` sigue apareciendo.

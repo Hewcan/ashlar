@@ -27,6 +27,7 @@ describe('boards', () => {
     const invalid = [
       { timezone: 'Mars/Base' },
       { defaultBranch: 'a..b' },
+      { defaultBranch: 'refs/heads/main' },
       { branchTemplate: 'fixed' },
     ];
     for (const patch of invalid) expect((await admin.patch('/boards/WEB', patch)).status).toBe(400);

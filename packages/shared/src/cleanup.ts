@@ -22,7 +22,15 @@ export const cleanupItemSchema = z
           'report_only: do not delete it',
       ),
     reason: z
-      .enum(['merged', 'unknown_merge', 'unmerged', 'unmerged_allowed', 'default_branch', 'in_use'])
+      .enum([
+        'merged',
+        'unknown_merge',
+        'unmerged',
+        'unmerged_allowed',
+        'default_branch',
+        'invalid_branch',
+        'in_use',
+      ])
       .describe('Why that action was chosen'),
     doneAt: isoDate,
   })

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { labelSchema, statusCategorySchema, statusSchema } from './boards.ts';
+import { branchNameSchema, labelSchema, statusCategorySchema, statusSchema } from './boards.ts';
 import { actorSchema, isoDate } from './common.ts';
 import { sprintSchema } from './sprints.ts';
 
@@ -70,7 +70,6 @@ const sprintRef = z
       'backlog status when it enters a sprint, and returns to it when it leaves',
   );
 const httpUrl = z.url({ protocol: /^https?$/ }).max(500);
-const branchName = z.string().trim().min(1).max(250);
 
 const editable = {
   title: z.string().trim().min(1).max(250),
@@ -82,7 +81,7 @@ const editable = {
     .describe('Label names. Unknown ones are created'),
   assignee: z.string().max(40).nullable().describe('"user", an agent slug, or null'),
   estimate: z.number().min(0).max(999).nullable(),
-  branch: branchName.nullable(),
+  branch: branchNameSchema.nullable(),
   prUrl: httpUrl.nullable(),
   mergeStatus: mergeStatusSchema,
 };
@@ -117,7 +116,7 @@ export type TaskMove = z.input<typeof taskMoveSchema>;
 
 export const taskBranchSchema = z
   .object({
-    branch: branchName.nullable(),
+    branch: branchNameSchema.nullable(),
     prUrl: httpUrl.nullable(),
     mergeStatus: mergeStatusSchema,
   })

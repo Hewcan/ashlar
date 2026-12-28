@@ -71,15 +71,18 @@ const timezone = z.string().refine((value) => {
   }
 }, 'Unknown time zone');
 
-const gitRef = z
+const BRANCH_NAME =
+  /^(?![-/.]|refs\/|(?:@|HEAD)$)(?!.*(?:\.\.|\/\/|\/\.|@\{|\.lock(?:\/|$)))[^\s~^:?*[\\\p{Cc}]+(?<![./])$/u;
+export const isBranchName = (value: string) => BRANCH_NAME.test(value);
+
+// A refinement keeps the pattern out of the MCP tool schemas: not every client supports \p{Cc}.
+export const branchNameSchema = z
   .string()
   .trim()
   .min(1)
-  .max(200)
-  .regex(
-    /^(?![-/])(?!.*(\.\.|\/\/|@\{))[^\s~^:?*[\\\p{Cc}]+(?<![./])$/u,
-    'Invalid git branch name',
-  );
+  .max(250)
+  .refine(isBranchName, 'Invalid git branch name. Use the short name, without refs/heads/')
+  .describe('Short git branch name, without refs/heads/');
 
 export const SPRINT_CARRYOVERS = ['next_sprint', 'backlog'] as const;
 
@@ -94,7 +97,7 @@ const boardSettings = {
   agent: z.string().nullable().describe('Slug of the agent that works on this board, or null'),
   repoPath: z.string().trim().max(500).nullable().describe('Path on the agents VM'),
   remoteUrl: z.string().trim().max(500).nullable(),
-  defaultBranch: gitRef,
+  defaultBranch: branchNameSchema,
   branchTemplate: z
     .string()
     .trim()

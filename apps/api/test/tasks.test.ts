@@ -71,6 +71,19 @@ describe('tasks', () => {
     );
   });
 
+  it('only accepts short and valid branch names', async () => {
+    const task = await create('Nombre de rama');
+    const invalid = ['refs/heads/main', 'refs/x', '--all', '-d', 'a b', 'a..b', 'a:b', '*', 'HEAD'];
+    invalid.push('@', '.a', 'a/.b', 'a.lock', 'a.lock/b', 'a/', '/a', 'a//b', 'a@{1}');
+    for (const branch of invalid) {
+      expect((await admin.patch(`/tasks/${task.key}`, { branch })).status, branch).toBe(400);
+      expect((await admin.put(`/tasks/${task.key}/branch`, { branch })).status, branch).toBe(400);
+    }
+    for (const branch of ['main', 'feat/a_b-1.2', 'dependabot/npm/@types/node-1', 'año', null]) {
+      expect((await admin.put(`/tasks/${task.key}/branch`, { branch })).body.branch).toBe(branch);
+    }
+  });
+
   it('clears the completion date when reopened', async () => {
     const task = await create('Reabrir', { status: 'Finalizado' });
     expect(task.doneAt).not.toBeNull();
