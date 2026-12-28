@@ -115,6 +115,33 @@ deploy/backup.sh && git pull && deploy/deploy.sh
 
 Las migraciones se aplican solas antes de arrancar la API.
 
+### Con un solo comando
+
+Desde un clon del repositorio en tu equipo:
+
+```bash
+bash deploy/update.sh server       # Por SSH: copia, git pull y deploy.sh
+bash deploy/update.sh supervisor   # En la máquina del supervisor: git pull, compila, instala y reinicia
+bash deploy/update.sh all          # Primero el servidor y después el supervisor
+```
+
+`supervisor` y `all` se lanzan en la máquina donde corre el supervisor, con el mismo usuario, desde un clon en `main` y con Node 24 o posterior.
+
+El destino se configura fuera del repositorio, en `~/.config/ashlar/deploy.conf`:
+
+```bash
+ASHLAR_SSH=ashlar             # Destino de ssh: usuario@equipo o un alias de ~/.ssh/config
+ASHLAR_DIR=/opt/ashlar        # Ruta absoluta del repositorio en el servidor
+ASHLAR_AGENT=claude-code      # Instancia del supervisor: ashlar-supervisor@claude-code
+```
+
+`server` solo necesita las dos primeras y `supervisor`, solo la última. El usuario de SSH debe poder usar Docker y `git pull` sin que se le pida una contraseña.
+
+- Se detiene en el primer error y muestra el paso: `FAILED at step: server: backup`. Sin copia no se actualiza nada.
+- El servidor termina bien solo si todos los servicios quedan sanos; el supervisor, si aparece `"event":"connected"` en unos 60 segundos.
+- Si el supervisor tiene una tarea a medias, no se reinicia. Con `all`, el servidor ya queda actualizado: repite solo `bash deploy/update.sh supervisor` cuando termine.
+- No vuelve a la versión anterior si algo falla.
+
 ## Copias de seguridad
 
 `deploy/backup.sh [carpeta]` crea un archivo verificado y borra los de más de 14 días (`BACKUP_KEEP_DAYS`). Con cron:
