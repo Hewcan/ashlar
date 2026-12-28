@@ -35,6 +35,18 @@ describe('output of each CLI', () => {
     expect(quota('antigravity', { status: 'ERROR', error: 'sin red' })).toBe(false);
   });
 
+  it('tells apart the lack of a session', () => {
+    const auth = (cli: 'claude' | 'antigravity', json: object) =>
+      parseOutput(cli, JSON.stringify(json)).auth;
+    const failed = { ...claude, is_error: true };
+    expect(auth('claude', { ...failed, result: 'Login expired · Please run /login' })).toBe(true);
+    expect(auth('claude', { ...failed, api_error_status: 401 })).toBe(true);
+    expect(auth('claude', { ...failed, result: 'API Error: 500' })).toBe(false);
+    expect(auth('claude', { ...claude, result: 'Not logged in' })).toBeUndefined();
+    expect(auth('antigravity', { status: 'ERROR', error: 'UNAUTHENTICATED' })).toBe(true);
+    expect(auth('antigravity', { status: 'ERROR', error: 'sin red' })).toBe(false);
+  });
+
   it('finds the errors of Antigravity, which may exit with 0', () => {
     const parse = (changes: object) =>
       parseOutput('antigravity', JSON.stringify({ ...agy, ...changes }));

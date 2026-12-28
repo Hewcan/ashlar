@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loop } from '../src/loop.ts';
 import { step } from '../src/run-task.ts';
+import { EVERY_TASK } from '../src/state.ts';
 import { setup, sh, statusOf } from './fixtures.ts';
 
 const BRANCH = 'agent/WEB-1-anadir-busqueda';
@@ -184,6 +185,55 @@ describe('a review that fails is never an approval', () => {
     expect(t.reviewer.messages).toEqual([]);
     expect(t.task.status.category).toBe('blocked');
     expect(t.bodies()[0]).toContain('demasiado grande');
+  });
+});
+
+describe('a reviewer without quota or session', () => {
+  const failed = (error: string) =>
+    `${print({ event: 'result', result: { status: 'ERROR', error } })} process.exitCode = 1;`;
+
+  it.each([
+    ['quota', failed('RESOURCE_EXHAUSTED'), 'sin cuota'],
+    ['session', failed('UNAUTHENTICATED'), 'sesión válida'],
+    ['plain text', `console.error('Not logged in'); process.exit(1)`, 'sesión válida'],
+  ])('%s: the queue waits and the work is kept', async (_name, script, reason) => {
+    const t = reviewed(script, script, script, APPROVED);
+    const other = t.server.addTask('WEB-2', 'Otra', { priority: 'low' });
+    for (let failures = 1; failures <= 3; failures++) {
+      await step(t.deps);
+      expect(await step(t.deps)).toBe(false);
+      expect(t.reviewer.messages).toHaveLength(failures);
+      const { until } = t.store.waits[EVERY_TASK]!;
+      expect(Math.round((until - Date.now()) / 3_600_000)).toBe(2 ** (failures - 1));
+      t.store.waits = { [EVERY_TASK]: { until: 0, failures } };
+    }
+    expect(t.task.status.category).toBe('in_progress');
+    expect(other.status.category).toBe('todo');
+    expect(t.bodies()).toEqual([expect.stringContaining(reason)]);
+
+    await step(t.deps);
+    expect(t.task.status.category).toBe('review');
+    expect(t.agent.prompts).toHaveLength(1);
+    expect(t.store.waits).toEqual({});
+  });
+
+  it('is not confused with what the model writes', async () => {
+    const script = `${print({ event: 'text', text: 'quota exceeded, 401' })} process.exitCode = 1;`;
+    const t = reviewed(script, script);
+    await step(t.deps);
+    expect(t.task.status.category).toBe('blocked');
+    expect(t.store.waits).toEqual({});
+  });
+
+  it('comments during the wait if the API was down', async () => {
+    const t = reviewed(failed('RESOURCE_EXHAUSTED'));
+    t.server.failures = [{ match: /POST .*comments/, status: 503 }];
+    await expect(step(t.deps)).rejects.toThrow();
+    t.server.failures = [];
+    expect(await step(t.deps)).toBe(false);
+    expect(await step(t.deps)).toBe(false);
+    expect(t.bodies()).toHaveLength(1);
+    expect(t.reviewer.messages).toHaveLength(1);
   });
 });
 

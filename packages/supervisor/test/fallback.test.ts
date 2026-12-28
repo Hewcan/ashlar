@@ -88,13 +88,15 @@ describe('when Claude Code runs out of quota', () => {
     expect(t.store.waits).toEqual({});
   });
 
-  it('the task is blocked as before if the fallback is off', async () => {
-    const t = fallback({ claude: [NO_QUOTA] });
+  it('the task waits if it happens during a correction and the fallback is off', async () => {
+    const t = fallback({
+      claude: [write('a.txt') + claude({ result: 'Hecho' }), NO_QUOTA],
+      reviews: [verdict('changes')],
+    });
     t.deps.config.fallback = false;
     await step(t.deps);
-    expect(t.clis()).toEqual(['claude']);
-    expect(t.task.status.category).toBe('blocked');
-    expect(t.bodies()[0]).toContain('sin cuota');
+    expect(t.clis()).toEqual(['claude', 'claude']);
+    expect(t.task.status.category).toBe('todo');
   });
 
   it('also during a correction, with what the review asked for', async () => {
@@ -127,6 +129,39 @@ describe('when Claude Code runs out of quota', () => {
     await step(t.deps);
     expect(t.bodies()).toEqual([expect.stringContaining('**Plan de Antigravity:**')]);
     expect(t.task.status.category).toBe('blocked');
+  });
+});
+
+describe('without quota or session, the whole queue waits', () => {
+  const LOGIN = 'Not logged in · Please run /login';
+  const EXPIRED = `${claude({ is_error: true, result: LOGIN })} process.exitCode = 1;`;
+  const PLAIN = `console.log('${LOGIN}'); process.exitCode = 1;`;
+
+  it.each([
+    ['quota, no fallback', NO_QUOTA, false, 'sin cuota'],
+    ['session, no fallback', EXPIRED, false, 'sesión válida'],
+    ['session, with fallback', EXPIRED, true, 'sesión válida'],
+    // With every option off, the output is plain text and goes straight to the log.
+    ['quota, plain text', `console.log("${LIMIT}"); process.exitCode = 1;`, false, 'sin cuota'],
+    ['session, plain text', PLAIN, false, 'sesión válida'],
+  ])('%s', async (_name, script, withFallback, reason) => {
+    const t = fallback({ claude: [script, script] });
+    Object.assign(t.deps.config, { fallback: withFallback, review: false });
+    const other = t.server.addTask('WEB-2', 'Otra', { priority: 'low' });
+    await step(t.deps);
+    expect(await step(t.deps)).toBe(false);
+    expect(t.clis()).toEqual(['claude']);
+    expect(t.task).toMatchObject({
+      status: { category: 'todo' },
+      assignee: { slug: 'claude-code' },
+    });
+    expect(other.status.category).toBe('todo');
+    expect(t.bodies()).toEqual([expect.stringContaining(reason)]);
+
+    t.later();
+    await step(t.deps);
+    expect(t.store.waits[EVERY_TASK]!.failures).toBe(2);
+    expect(t.bodies()).toHaveLength(1);
   });
 });
 

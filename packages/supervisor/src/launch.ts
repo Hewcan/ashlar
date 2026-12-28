@@ -15,7 +15,14 @@ import type { Deps } from './deps.ts';
 import { forbiddenReason } from './forbidden.ts';
 import * as git from './git.ts';
 import { messageOf } from './log.ts';
-import { CLI_NAMES, formatAnswer, isQuotaMessage, parseOutput } from './output.ts';
+import {
+  formatAnswer,
+  isAuthMessage,
+  isQuotaMessage,
+  noQuota,
+  noSession,
+  parseOutput,
+} from './output.ts';
 import type { TaskState } from './state.ts';
 
 export interface AgentRun {
@@ -25,7 +32,9 @@ export interface AgentRun {
   cli: AgentCli;
   /** It failed because the account has no quota left. */
   quota: boolean;
-  /** Antigravity could not take over either: try again later. */
+  /** It failed because the CLI has no valid session. */
+  auth: boolean;
+  /** No quota or session, or Antigravity could not take over either: try again later. */
   postpone?: boolean;
   /** Empty if the output of the CLI is not being read. */
   answer: string;
@@ -73,15 +82,18 @@ export async function launch(
   }
   // Without the expected JSON, the message can be in either output. Never if the agent answered.
   const unread = !output?.sessionId && !output?.error;
-  const quota =
-    failure !== null &&
-    result.status === 'exited' &&
-    (output?.quota || (unread && isQuotaMessage(cli, `${stdout ?? ''}\n${stderr}`.slice(-4_000))));
-  if (quota) failure = `${CLI_NAMES[cli]} se ha quedado sin cuota.`;
+  const message = unread ? `${stdout ?? ''}\n${stderr}`.slice(-4_000) : '';
+  const exited = failure !== null && result.status === 'exited';
+  const quota = exited && (output?.quota || isQuotaMessage(cli, message));
+  const auth = exited && !quota && (output?.auth || isAuthMessage(cli, message));
+  if (quota) failure = noQuota(cli);
+  if (auth) failure = noSession(cli);
   return {
     failure,
     cli,
     quota,
+    auth,
+    postpone: quota || auth,
     status: result.status,
     answer: output?.answer ?? '',
     sessionId: output?.sessionId,
@@ -128,6 +140,7 @@ export async function withFallback(
       status: 'exited',
       cli: 'antigravity',
       quota: false,
+      auth: false,
       postpone: true,
       answer: '',
     };
@@ -174,8 +187,9 @@ export async function execute(
     signal,
   });
   log('info', 'agent_finished', { task, cli: name, ...result });
-  // Until the standard output is added to it, the log only contains the errors.
-  const stderr = outputFile ? await readFile(logFile, 'utf8').catch(() => '') : '';
+  // Until the standard output is added to it, the log only contains the errors. Without capture,
+  // it already has both.
+  const stderr = await readFile(logFile, 'utf8').catch(() => '');
   const stdout = outputFile ? await collectOutput(outputFile, logFile) : null;
   return { result, stdout, stderr, logFile };
 }

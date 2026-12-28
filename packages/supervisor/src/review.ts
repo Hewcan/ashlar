@@ -134,7 +134,8 @@ const resultSchema = z.object({
   result: z.object({
     status: z.string(),
     error: z.string().optional(),
-    structured_output: z.unknown(),
+    // Missing when it fails: without "optional", the error would be lost.
+    structured_output: z.unknown().optional(),
   }),
 });
 

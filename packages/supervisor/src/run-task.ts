@@ -3,7 +3,14 @@ import { isAbsolute, join } from 'node:path';
 import { buildPrompt, supportsReadOnly, TAKE_OVER_PROMPT_BYTES } from './agents.ts';
 import { isRejected } from './api.ts';
 import type { Deps } from './deps.ts';
-import { finishPostponing, giveBack, handBack, postpone, publish } from './finish.ts';
+import {
+  finishPostponing,
+  giveBack,
+  handBack,
+  postpone,
+  publish,
+  publishReport,
+} from './finish.ts';
 import * as git from './git.ts';
 import { type AgentRun, answerOf, commitWork, launch, withFallback, withLog } from './launch.ts';
 import { messageOf } from './log.ts';
@@ -15,6 +22,10 @@ import { EVERY_TASK, type TaskState } from './state.ts';
 export async function step(deps: Deps): Promise<boolean> {
   const pending = deps.store.load();
   if (!pending) return takeNext(deps);
+  if (pending.phase === 'reviewing' && isWaiting(deps, EVERY_TASK)) {
+    await publishReport(deps, pending); // In case it could not be published before.
+    return false;
+  }
   deps.log('info', 'task_resumed', { task: pending.task, phase: pending.phase });
   if (pending.phase === 'claiming') return claimAndRun(deps, pending);
   if (pending.phase === 'running') {
@@ -35,16 +46,16 @@ export async function step(deps: Deps): Promise<boolean> {
   return true;
 }
 
+const isWaiting = ({ store }: Deps, key: string) => (store.waits[key]?.until ?? 0) > Date.now();
+
 const byPriority = (a: TaskSummary, b: TaskSummary) =>
   PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority);
 
 async function takeNext(deps: Deps): Promise<boolean> {
   const { api, config, store, log } = deps;
-  const { waits } = store;
-  const isWaiting = (key: string) => (waits[key]?.until ?? 0) > Date.now();
-  if (isWaiting(EVERY_TASK)) return false;
+  if (isWaiting(deps, EVERY_TASK)) return false;
   const tasks = (await api.todo(config.agent))
-    .filter(({ key }) => !isWaiting(key))
+    .filter(({ key }) => !isWaiting(deps, key))
     .sort(byPriority);
   if (tasks.length === 0) return false;
   const boards = new Map((await api.boards()).map((board) => [board.key, board]));
