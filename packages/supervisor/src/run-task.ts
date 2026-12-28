@@ -1,15 +1,15 @@
 import { PRIORITIES, type Task, type TaskSummary } from '@ashlar/shared';
 import { isAbsolute, join } from 'node:path';
-import { buildPrompt, supportsReadOnly } from './agents.ts';
+import { buildPrompt, supportsReadOnly, TAKE_OVER_PROMPT_BYTES } from './agents.ts';
 import { isRejected } from './api.ts';
 import type { Deps } from './deps.ts';
-import { giveBack, handBack, publish } from './finish.ts';
+import { finishPostponing, giveBack, handBack, postpone, publish } from './finish.ts';
 import * as git from './git.ts';
-import { type AgentRun, answerOf, commitWork, launch, withLog } from './launch.ts';
+import { type AgentRun, answerOf, commitWork, launch, withFallback, withLog } from './launch.ts';
 import { messageOf } from './log.ts';
 import { formatPlan } from './output.ts';
 import { deliver, fix, review } from './review-task.ts';
-import type { TaskState } from './state.ts';
+import { EVERY_TASK, type TaskState } from './state.ts';
 
 /** Does one unit of work: resumes the pending task or takes a new one. False if there is none. */
 export async function step(deps: Deps): Promise<boolean> {
@@ -25,6 +25,8 @@ export async function step(deps: Deps): Promise<boolean> {
     await review(deps, pending);
   } else if (pending.phase === 'fixing') {
     await fix(deps, pending);
+  } else if (pending.phase === 'postponing') {
+    await finishPostponing(deps, pending);
   } else if (pending.phase === 'planned') {
     await publishPlan(deps, pending);
   } else {
@@ -38,7 +40,12 @@ const byPriority = (a: TaskSummary, b: TaskSummary) =>
 
 async function takeNext(deps: Deps): Promise<boolean> {
   const { api, config, store, log } = deps;
-  const tasks = (await api.todo(config.agent)).sort(byPriority);
+  const { waits } = store;
+  const isWaiting = (key: string) => (waits[key]?.until ?? 0) > Date.now();
+  if (isWaiting(EVERY_TASK)) return false;
+  const tasks = (await api.todo(config.agent))
+    .filter(({ key }) => !isWaiting(key))
+    .sort(byPriority);
   if (tasks.length === 0) return false;
   const boards = new Map((await api.boards()).map((board) => [board.key, board]));
 
@@ -108,8 +115,11 @@ async function implement(deps: Deps, state: TaskState, task: Task): Promise<void
   try {
     await git.prepareWorktree(state.repo, state.worktree, state.branch, state.base);
     await api.setBranch(state.task, { branch: state.branch });
-    const prompt = buildPrompt(task, await api.comments(state.task), state.branch);
-    run = await launch(deps, state, prompt);
+    const comments = await api.comments(state.task);
+    run = await launch(deps, state, buildPrompt(task, comments, state.branch));
+    run = await withFallback(deps, state, run, async () =>
+      buildPrompt(task, comments, state.branch, { maxBytes: TAKE_OVER_PROMPT_BYTES }),
+    );
     failure = run.failure;
     if (!failure) {
       failure = await commitWork(state);
@@ -124,6 +134,7 @@ async function implement(deps: Deps, state: TaskState, task: Task): Promise<void
     failure = messageOf(error);
   }
 
+  if (run?.postpone) return postpone(deps, state, run);
   if (failure) {
     return giveBack(deps, { ...state, report: answerOf(deps, run) }, withLog(failure, run));
   }
@@ -146,16 +157,26 @@ async function plan(deps: Deps, state: TaskState, task: Task): Promise<void> {
     const prompt = buildPrompt(task, comments, state.branch, { planning: true });
     const before = await git.snapshot(state.worktree);
     run = await launch(deps, state, prompt, { readOnly: true });
+    const again = { planning: true, maxBytes: TAKE_OVER_PROMPT_BYTES };
+    run = await withFallback(
+      deps,
+      state,
+      run,
+      async () => buildPrompt(task, comments, state.branch, again),
+      { readOnly: true },
+    );
     failure = run.failure;
     if ((await git.snapshot(state.worktree)) !== before) {
       failure = 'El agente modificó el worktree mientras preparaba el plan.';
+      run.postpone = false;
     }
-    text = formatPlan(config.cli, run.answer, config.planLabel!);
+    text = formatPlan(run.cli, run.answer, config.planLabel!);
     if (!text) failure ??= 'El agente terminó sin escribir un plan.';
   } catch (error) {
     failure = messageOf(error);
   }
 
+  if (run?.postpone) return postpone(deps, state, run);
   if (failure) {
     return giveBack(deps, { ...state, report: answerOf(deps, run) }, withLog(failure, run));
   }
@@ -174,5 +195,6 @@ async function publishPlan(deps: Deps, state: TaskState): Promise<void> {
     deps.log('info', 'worktree_kept', { task: state.task, reason: messageOf(error) });
   }
   await handBack(deps, state, state.report!);
+  deps.store.clearWaits(state.task, EVERY_TASK);
   deps.log('info', 'plan_published', { task: state.task });
 }

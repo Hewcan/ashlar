@@ -55,7 +55,7 @@ Otras herramientas: `list_sprints` y `get_sprint` para la planificación; `list_
 
 ## Sin supervisión
 
-[`@ashlar/supervisor`](../packages/supervisor/README.md) es un servicio de systemd para la VM de agentes. Reclama las tareas en «Por hacer» asignadas a su agente, lo lanza en un git worktree, abre el PR y mueve la tarea a «Por revisar». Si lo activas, también publica la respuesta del agente, prepara planes sin tocar el código y exige que Antigravity apruebe el trabajo.
+[`@ashlar/supervisor`](../packages/supervisor/README.md) es un servicio de systemd para la VM de agentes. Reclama las tareas en «Por hacer» asignadas a su agente, lo lanza en un git worktree, abre el PR y mueve la tarea a «Por revisar». Si lo activas, también publica la respuesta del agente, prepara planes sin tocar el código y exige que Antigravity apruebe el trabajo y continúa con él si Claude Code se queda sin cuota.
 
 ## REST
 

@@ -8,8 +8,17 @@ export interface TaskState {
    * publishing: the work is committed. returning: it failed and the task must be given back.
    * planned: the plan is ready to be published. reviewing: another agent checks the committed
    * work. fixing: the agent corrects what the review asked for.
+   * postponing: there is no quota, and the task goes back to "to do" for later.
    */
-  phase: 'claiming' | 'running' | 'publishing' | 'returning' | 'planned' | 'reviewing' | 'fixing';
+  phase:
+    | 'claiming'
+    | 'running'
+    | 'publishing'
+    | 'returning'
+    | 'planned'
+    | 'reviewing'
+    | 'fixing'
+    | 'postponing';
   task: string;
   title: string;
   branch: string;
@@ -39,14 +48,25 @@ export interface TaskState {
   reviewNote?: string;
 }
 
+/** Until when something must not be tried again, and how many times in a row it has failed. */
+export interface Wait {
+  until: number;
+  failures: number;
+}
+
+/** Key of the wait that affects all the tasks: no agent has quota. */
+export const EVERY_TASK = '*';
+
 export class Store {
   readonly #task: string;
+  readonly #waits: string;
   readonly #cleanup: string;
 
   constructor(readonly dir: string) {
     mkdirSync(this.logs, { recursive: true, mode: 0o700 });
     mkdirSync(this.worktrees, { recursive: true, mode: 0o700 });
     this.#task = join(dir, 'task.json');
+    this.#waits = join(dir, 'waits.json');
     this.#cleanup = join(dir, 'last-cleanup');
   }
 
@@ -66,6 +86,20 @@ export class Store {
   }
   clear(): void {
     rmSync(this.#task, { force: true });
+  }
+
+  get waits(): Record<string, Wait> {
+    const text = read(this.#waits);
+    return text === null ? {} : (JSON.parse(text) as Record<string, Wait>);
+  }
+  set waits(waits: Record<string, Wait>) {
+    write(this.#waits, JSON.stringify(waits, null, 2));
+  }
+  clearWaits(...keys: string[]): void {
+    const { waits } = this;
+    if (!keys.some((key) => key in waits)) return;
+    for (const key of keys) delete waits[key];
+    this.waits = waits;
   }
 
   get lastCleanup(): string | null {

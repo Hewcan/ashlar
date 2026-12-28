@@ -21,6 +21,9 @@ try {
   if (config.review && cli === 'antigravity') {
     log('warn', 'no_independent_review', { detail: 'Antigravity does not review its own work' });
   }
+  if (config.fallback && cli !== 'claude') {
+    log('warn', 'fallback_ignored', { detail: 'Only for SUPERVISOR_CLI=claude' });
+  }
   if (skipPermissions) {
     log('warn', 'permissions_skipped', { detail: 'The agent can run any command as this user' });
   } else if (cli !== 'claude') {

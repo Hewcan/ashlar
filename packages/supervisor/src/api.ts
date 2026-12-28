@@ -49,11 +49,19 @@ export class Api {
    * Moves the task to the first blocked status and keeps its assignee. False if the board has
    * none: that category is optional. Fails if the task changed after it was read.
    */
-  async block({ key, board: boardKey, version }: Task): Promise<boolean> {
+  block = (task: Task) => this.#moveTo('blocked', task);
+
+  /** Back to "to do", still assigned: unlike a released task, it will be taken again. */
+  postpone = (task: Task) => this.#moveTo('todo', task);
+
+  async #moveTo(
+    category: 'blocked' | 'todo',
+    { key, board: boardKey, version }: Task,
+  ): Promise<boolean> {
     const board = await this.client.get<Board>(`/boards/${boardKey}`);
-    const blocked = board.statuses.find((status) => status.category === 'blocked');
-    if (!blocked) return false;
-    await this.client.patch(`/tasks/${key}`, { status: blocked.id, version });
+    const target = board.statuses.find((status) => status.category === category);
+    if (!target) return false;
+    await this.client.patch(`/tasks/${key}`, { status: target.id, version });
     return true;
   }
 }

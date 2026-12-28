@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { AgentCli } from './config.ts';
 import { redact } from './log.ts';
 
-const CLI_NAMES: Record<AgentCli, string> = {
+export const CLI_NAMES: Record<AgentCli, string> = {
   claude: 'Claude Code',
   antigravity: 'Antigravity',
   hermes: 'Hermes',
@@ -14,6 +14,8 @@ export interface AgentOutput {
   sessionId?: string;
   /** The CLI reported a failure, whatever its exit code was. */
   error?: string;
+  /** The failure is that the account has no quota left. */
+  quota?: boolean;
 }
 
 const claudeSchema = z.object({
@@ -21,6 +23,7 @@ const claudeSchema = z.object({
   result: z.string().default(''),
   is_error: z.boolean().default(false),
   session_id: z.string().optional(),
+  api_error_status: z.number().nullish(),
 });
 
 const antigravitySchema = z.object({
@@ -30,6 +33,16 @@ const antigravitySchema = z.object({
   conversation_id: z.string().optional(),
   denied_actions: z.array(z.object({ action: z.string() })).default([]),
 });
+
+const QUOTA: Record<AgentCli, RegExp> = {
+  claude:
+    /hit your [\w\s-]{0,40}limit|(usage|session|weekly|5-hour|spend) limit reached|out of (extra )?usage|credit balance is too low/i,
+  antigravity: /RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|quota (reached|exceeded|exhausted)|\b429\b/i,
+  hermes: /(?!)/,
+};
+
+/** Only for messages of the CLI itself: a task can talk about quotas too. */
+export const isQuotaMessage = (cli: AgentCli, text: string) => QUOTA[cli].test(text);
 
 /** Reads the standard output of an agent. What is not the expected JSON is kept as plain text. */
 export function parseOutput(cli: AgentCli, stdout: string): AgentOutput {
@@ -49,7 +62,10 @@ export function parseOutput(cli: AgentCli, stdout: string): AgentOutput {
     return {
       answer: data.result.trim(),
       sessionId: data.session_id,
-      ...(data.is_error && { error: 'El agente informó de un error.' }),
+      ...(data.is_error && {
+        error: 'El agente informó de un error.',
+        quota: data.api_error_status === 429 || isQuotaMessage(cli, data.result),
+      }),
     };
   }
 
@@ -58,7 +74,8 @@ export function parseOutput(cli: AgentCli, stdout: string): AgentOutput {
   const output = { answer: data.response.trim(), sessionId: data.conversation_id || undefined };
   if (data.status !== 'SUCCESS') {
     const detail = redact(data.error || data.status).slice(0, 1000);
-    return { ...output, error: `El agente informó de un error: ${detail}` };
+    const quota = isQuotaMessage(cli, `${data.error} ${data.status}`);
+    return { ...output, error: `El agente informó de un error: ${detail}`, quota };
   }
   // It stops at the first action it may not take, and still reports a success.
   if (!output.answer && data.denied_actions.length) {

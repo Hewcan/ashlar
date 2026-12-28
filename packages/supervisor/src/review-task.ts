@@ -1,12 +1,20 @@
 import type { Task } from '@ashlar/shared';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { buildFixPrompt, buildPrompt } from './agents.ts';
+import { buildFixPrompt, buildPrompt, TAKE_OVER_PROMPT_BYTES } from './agents.ts';
 import { isLost } from './api.ts';
 import type { Deps } from './deps.ts';
-import { giveBack, publish, publishReport } from './finish.ts';
+import { giveBack, postpone, publish, publishReport } from './finish.ts';
 import * as git from './git.ts';
-import { type AgentRun, answerOf, commitWork, execute, launch, withLog } from './launch.ts';
+import {
+  type AgentRun,
+  answerOf,
+  commitWork,
+  execute,
+  launch,
+  withFallback,
+  withLog,
+} from './launch.ts';
 import { messageOf } from './log.ts';
 import { buildReview, formatVerdict, isApproved, parseReview, type Verdict } from './review.ts';
 import type { TaskState } from './state.ts';
@@ -16,11 +24,15 @@ const MAX_REVIEW_ATTEMPTS = 2;
 export const NOT_INDEPENDENT =
   '⚠️ **Sin revisión independiente:** el trabajo es de Antigravity, que también es el revisor.';
 
+const TAKEN_OVER = 'Claude Code se quedó sin cuota y Antigravity terminó el trabajo.';
+const PARTLY_INDEPENDENT =
+  '⚠️ **Revisión no del todo independiente:** Antigravity, el revisor, hizo parte del trabajo.';
+
 /** The work is committed: it goes to the review or, without one, to the pull request. */
 export async function deliver(deps: Deps, state: TaskState, run: AgentRun): Promise<void> {
   const { config, store } = deps;
   const report = answerOf(deps, run);
-  if (config.review && config.cli !== 'antigravity') {
+  if (config.review && run.cli !== 'antigravity') {
     const next: TaskState = {
       ...state,
       phase: 'reviewing',
@@ -33,7 +45,9 @@ export async function deliver(deps: Deps, state: TaskState, run: AgentRun): Prom
     store.save(next);
     return review(deps, next);
   }
-  const note = config.review ? NOT_INDEPENDENT : undefined;
+  let note: string | undefined;
+  if (run.cli !== config.cli) note = `${TAKEN_OVER}\n\n${NOT_INDEPENDENT}`;
+  else if (config.review) note = NOT_INDEPENDENT;
   const next: TaskState = {
     ...state,
     phase: 'publishing',
@@ -74,11 +88,15 @@ export async function review(deps: Deps, pending: TaskState): Promise<void> {
   log('info', 'review_finished', { task: state.task, approved, round });
   const reviewed: TaskState = { ...state, report: text, reported: false, reviewFailures: 0 };
   if (approved) {
+    const helped = await git.wasHelped(state.repo, state.branch);
     const ready: TaskState = {
       ...reviewed,
+      report: helped ? `${text}\n\n${PARTLY_INDEPENDENT}` : text,
       phase: 'publishing',
       approvedTip: tip ?? undefined,
-      reviewNote: `Aprobado por Antigravity en la revisión ${round + 1}.`,
+      reviewNote:
+        `Aprobado por Antigravity en la revisión ${round + 1}.` +
+        (helped ? `\n\n${PARTLY_INDEPENDENT}` : ''),
     };
     store.save(ready);
     return publish(deps, ready);
@@ -150,11 +168,16 @@ export async function fix(deps: Deps, pending: TaskState): Promise<void> {
     const { sessionId } = state;
     if (sessionId) run = await launch(deps, state, buildFixPrompt(requests), { sessionId });
     // The session may no longer exist. The worktree does.
-    if (!run || (run.failure && run.status === 'exited')) {
+    if (!run || (run.failure && run.status === 'exited' && !run.quota)) {
       if (run) deps.log('warn', 'session_not_resumed', { task: state.task, reason: run.failure });
       const whole = buildPrompt(task, await deps.api.comments(state.task), state.branch);
       run = await launch(deps, state, buildFixPrompt(requests, whole));
     }
+    run = await withFallback(deps, state, run, async () => {
+      const comments = await deps.api.comments(state.task);
+      const options = { maxBytes: TAKE_OVER_PROMPT_BYTES };
+      return buildFixPrompt(requests, buildPrompt(task, comments, state.branch, options));
+    });
     if (run.status === 'aborted') return; // The state is saved: it goes on after the restart.
     failure = run.failure;
     if (!failure) {
@@ -164,6 +187,7 @@ export async function fix(deps: Deps, pending: TaskState): Promise<void> {
   } catch (error) {
     failure = messageOf(error);
   }
+  if (run?.postpone) return postpone(deps, state, run);
   if (failure) {
     const report = answerOf(deps, run);
     return giveBack(deps, { ...state, report, reported: false }, withLog(failure, run));
