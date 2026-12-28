@@ -30,7 +30,7 @@ try {
     store: new Store(config.dataDir),
     log,
     signal: stop.signal,
-    command: (prompt) => agentCommand(config, prompt),
+    command: (prompt, options) => agentCommand(config, prompt, options),
     openPullRequest,
   });
   log('info', 'stopped');

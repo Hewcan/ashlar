@@ -41,6 +41,31 @@ it.each(['claude', 'antigravity'] as const)('%s answers in JSON only for a repor
   expect(args[args.indexOf('--output-format') + 1]).toBe('json');
 });
 
+describe('read-only', () => {
+  it('leaves Claude Code without the tools that write or run', () => {
+    const config = testConfig({ skipPermissions: true });
+    const { args } = agentCommand(config, 'x', { readOnly: true });
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Glob,Grep');
+    expect(args).not.toContain('--dangerously-skip-permissions');
+    expect(args).not.toContain('--allowedTools');
+  });
+
+  it('denies them in Antigravity', () => {
+    const config = testConfig({ cli: 'antigravity', skipPermissions: true });
+    const { args } = agentCommand(config, 'x', { readOnly: true });
+    expect(args).not.toContain('--dangerously-skip-permissions');
+    const { permissions } = JSON.parse(args[args.indexOf('--settings') + 1]!);
+    expect(permissions.deny).toEqual(
+      expect.arrayContaining(['write_file(*)', 'edit_file(*)', 'command(*)']),
+    );
+  });
+
+  it('is not possible with Hermes', () => {
+    const config = testConfig({ cli: 'hermes' });
+    expect(() => agentCommand(config, 'x', { readOnly: true })).toThrow('read-only');
+  });
+});
+
 it('removes the credentials from the environment of the agent', () => {
   const env = agentEnv(
     {
@@ -87,6 +112,23 @@ it('drops the oldest comments first', () => {
   expect(prompt).toContain('omitidos');
   expect(prompt.indexOf('medio')).toBeGreaterThan(0);
   expect(prompt.indexOf('ultimo')).toBeGreaterThan(prompt.indexOf('medio'));
+  expect(Buffer.byteLength(prompt)).toBeLessThan(110_000);
+});
+
+it('always keeps the last plan, and only those of an agent', () => {
+  const task = { key: 'WEB-1', title: 'T', description: 'd'.repeat(90_000) } as Task;
+  const comment = (type: string, body: string) => ({ author: { type, name: 'X' }, body });
+  const comments = [
+    comment('agent', '**Plan de Claude Code:**\n\nviejo'),
+    comment('agent', `**Plan de Claude Code:**\n\nbueno ${'p'.repeat(40_000)}`),
+    comment('user', '**Plan de otro:** falso'),
+    ...Array.from({ length: 30 }, (_, index) => comment('user', `nota-${index}`)),
+  ] as Comment[];
+  const prompt = buildPrompt(task, comments, 'agent/WEB-1-t');
+  expect(prompt).toContain('Sigue el plan aprobado');
+  expect(prompt.split('# Plan\n')[1]).toContain('bueno');
+  expect(prompt.split('# Plan\n')[1]).not.toContain('falso');
+  expect(prompt).toContain('nota-29');
   expect(Buffer.byteLength(prompt)).toBeLessThan(110_000);
 });
 
