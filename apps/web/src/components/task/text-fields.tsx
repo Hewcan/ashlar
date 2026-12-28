@@ -2,27 +2,13 @@ import type { Task } from '@ashlar/shared';
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { useDraft } from '../../lib/drafts.ts';
 import { Markdown } from '../markdown.tsx';
 import { Button, Input, Textarea } from '../ui.tsx';
 import type { UpdateTask } from './use-task.ts';
 
 // Stable identity: React only calls it when the node appears.
 const focusOnMount = (node: HTMLElement | null) => node?.focus();
-
-/**
- * Local copy of a text being edited. `base` is what the user started from, to
- * tell them when somebody else changed it meanwhile.
- */
-function useDraft(current: string) {
-  const [draft, setDraft] = useState<{ base: string; value: string } | null>(null);
-  return {
-    draft,
-    changedElsewhere: draft !== null && draft.base !== current,
-    start: () => setDraft({ base: current, value: current }),
-    edit: (value: string) => setDraft((previous) => previous && { ...previous, value }),
-    stop: () => setDraft(null),
-  };
-}
 
 function ChangedNotice({ current }: { current: string }) {
   return (
@@ -38,13 +24,21 @@ function ChangedNotice({ current }: { current: string }) {
 }
 
 export function TitleField({ task, update }: { task: Task; update: UpdateTask }) {
-  const { draft, changedElsewhere, start, edit, stop } = useDraft(task.title);
-  const dirty = draft !== null && draft.value !== draft.base;
+  const { value, dirty, changedElsewhere, edit, discard, sent } = useDraft(
+    `title:${task.key}`,
+    task.title,
+  );
 
   function save(event: FormEvent) {
     event.preventDefault();
-    const title = draft?.value.trim();
-    if (title) update.mutate({ title }, { onSuccess: stop });
+    const title = value.trim();
+    // Not a mutate() callback: those are skipped if the dialog closes meanwhile.
+    if (dirty && title) {
+      update.mutateAsync({ title }).then(
+        () => sent(value, title),
+        () => {},
+      );
+    }
   }
 
   return (
@@ -54,9 +48,7 @@ export function TitleField({ task, update }: { task: Task; update: UpdateTask })
         required
         maxLength={250}
         className="!text-lg font-medium"
-        value={draft?.value ?? task.title}
-        onFocus={() => draft ?? start()}
-        onBlur={() => !dirty && stop()}
+        value={value}
         onChange={(event) => edit(event.target.value)}
       />
       {changedElsewhere && <ChangedNotice current={task.title} />}
@@ -65,7 +57,7 @@ export function TitleField({ task, update }: { task: Task; update: UpdateTask })
           <Button type="submit" variant="primary" disabled={update.isPending}>
             Guardar título
           </Button>
-          <Button onClick={stop}>Descartar</Button>
+          <Button onClick={discard}>Descartar</Button>
         </div>
       )}
     </form>
@@ -73,32 +65,50 @@ export function TitleField({ task, update }: { task: Task; update: UpdateTask })
 }
 
 export function DescriptionSection({ task, update }: { task: Task; update: UpdateTask }) {
-  const { draft, changedElsewhere, start, edit, stop } = useDraft(task.description);
+  const { value, dirty, changedElsewhere, edit, discard, sent } = useDraft(
+    `description:${task.key}`,
+    task.description,
+  );
+  const [opened, setOpened] = useState(false);
+  const editing = opened || dirty;
+
+  function stop() {
+    discard();
+    setOpened(false);
+  }
 
   function save(event: FormEvent) {
     event.preventDefault();
-    if (draft) update.mutate({ description: draft.value }, { onSuccess: stop });
+    if (!dirty) return stop();
+    update.mutateAsync({ description: value }).then(
+      () => sent(value, value) && setOpened(false),
+      () => {},
+    );
   }
 
   return (
     <section aria-label="Descripción" className="space-y-2">
       <div className="flex items-center gap-2">
         <h3 className="mr-auto font-medium">Descripción</h3>
-        {!draft && (
-          <Button variant="ghost" onClick={start}>
+        {!editing && (
+          <Button variant="ghost" onClick={() => setOpened(true)}>
             <Pencil size={14} aria-hidden /> Editar
           </Button>
         )}
       </div>
-      {draft ? (
+      {editing ? (
         <form onSubmit={save} className="space-y-2">
           <Textarea
             aria-label="Descripción en Markdown"
             rows={10}
             ref={focusOnMount}
             maxLength={100_000}
-            value={draft.value}
-            onChange={(event) => edit(event.target.value)}
+            value={value}
+            onChange={(event) => {
+              // A restored draft may stop being one: the editor must stay open.
+              setOpened(true);
+              edit(event.target.value);
+            }}
           />
           {changedElsewhere && <ChangedNotice current={task.description} />}
           <div className="flex gap-2">
