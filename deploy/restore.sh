@@ -24,6 +24,7 @@ drop ashlar_restore
 "${compose[@]}" exec -T db createdb -U ashlar ashlar_restore </dev/null
 "${compose[@]}" exec -T db pg_restore -U ashlar -d ashlar_restore --no-owner --exit-on-error <"$file"
 # Applies migrations newer than the backup.
+# shellcheck disable=SC2016 # DATABASE_URL expands inside the container.
 "${compose[@]}" run --rm -T migrate \
   sh -c 'DATABASE_URL="${DATABASE_URL%/*}/ashlar_restore" exec node dist/migrate.js' </dev/null
 # Left behind only if a previous run was interrupted after its swap.
