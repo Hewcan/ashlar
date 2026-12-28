@@ -30,3 +30,71 @@ jobs:
       - run: npm run db:up
       - run: npm test
       - run: npm run build
+      # The bundles for the agents VM support Node 20, but Vitest does not run on it.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+      - name: Supervisor starts, retries and stops on Node 20
+        env:
+          ASHLAR_URL: https://127.0.0.1:8443 # Nothing listens here
+          ASHLAR_API_KEY: ci
+          SUPERVISOR_AGENT: ci
+          SUPERVISOR_CLI: claude
+        run: |
+          code=0
+          timeout --preserve-status -k 5 5 node packages/supervisor/dist/ashlar-supervisor.js >supervisor.log || code=$?
+          cat supervisor.log
+          grep -q '"event":"step_failed","reason":"Cannot reach Ashlar' supervisor.log
+          grep -q '"event":"stopped"' supervisor.log
+          exit "$code"
+      - name: MCP server answers on Node 20
+        env:
+          ASHLAR_URL: https://127.0.0.1:8443
+          ASHLAR_API_KEY: ci
+        run: |
+          request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          # Keeps stdin open while the server answers.
+          code=0
+          (echo "$request"; sleep 3) | timeout -k 5 10 node packages/mcp/dist/ashlar-mcp.js >mcp.log || code=$?
+          cat mcp.log
+          grep -q '"serverInfo"' mcp.log
+          exit "$code"
+
+  # Deploys as in docs/deploy.md: tests the image, the scripts and the interface together.
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: shellcheck deploy/*.sh
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Configure
+        run: |
+          docker network create proxy
+          cp .env.example .env
+          # The last value of a repeated variable wins.
+          cat >>.env <<END
+          APP_SECRET=$(openssl rand -hex 32)
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          ADMIN_PASSWORD=ashlar-dev-password
+          PUBLIC_URL=http://127.0.0.1:3000
+          END
+      - run: bash deploy/deploy.sh
+      - run: npx playwright test
+        env:
+          E2E_URL: http://127.0.0.1:3000
+      - run: bash deploy/backup.sh
+      - run: bash deploy/restore.sh backups/ashlar-*.dump --yes
+      - name: Log in after restoring
+        run: npx playwright test --project=setup
+        env:
+          E2E_URL: http://127.0.0.1:3000
+      - if: failure() && hashFiles('.env') != ''
+        run: docker compose -f deploy/compose.yml --env-file .env logs
