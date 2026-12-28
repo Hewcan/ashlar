@@ -5,6 +5,7 @@ import { isAbsolute, join } from 'node:path';
 import { type AgentCommand, agentEnv, buildPrompt, runAgent } from './agents.ts';
 import { type Api, isLost, isRejected } from './api.ts';
 import type { Config } from './config.ts';
+import { forbiddenReason } from './forbidden.ts';
 import * as git from './git.ts';
 import type { PullRequest } from './github.ts';
 import { type Log, messageOf } from './log.ts';
@@ -136,9 +137,17 @@ async function claimAndRun(deps: Deps, state: TaskState): Promise<boolean> {
     } else if (output?.error) {
       failure = output.error;
     } else {
-      await git.commitPending(state.worktree, state.branch, `${state.task}: ${state.title}`);
-      const worked = await git.hasNewWork(state.repo, state.branch, state.base);
-      failure = worked ? null : 'El agente terminó sin hacer cambios.';
+      failure = forbiddenReason([
+        ...(await git.pendingFiles(state.worktree)),
+        ...(await git.committedFiles(state.repo, state.branch, state.base)),
+      ]);
+      if (failure) {
+        report = undefined; // The answer could quote what those files contain.
+      } else {
+        await git.commitPending(state.worktree, state.branch, `${state.task}: ${state.title}`);
+        const worked = await git.hasNewWork(state.repo, state.branch, state.base);
+        failure = worked ? null : 'El agente terminó sin hacer cambios.';
+      }
     }
   } catch (error) {
     failure = messageOf(error);
@@ -184,6 +193,10 @@ async function publishReport({ api, store, log }: Deps, state: TaskState): Promi
 /** Every step can be repeated, so an interrupted publication starts again from the top. */
 async function publish(deps: Deps, ready: TaskState): Promise<void> {
   const { api, config, store, log } = deps;
+  // Again, just before pushing: the task may have been waiting since before a restart.
+  const files = await git.committedFiles(ready.repo, ready.branch, ready.base);
+  const forbidden = forbiddenReason(files);
+  if (forbidden) return giveBack(deps, { ...ready, report: undefined }, forbidden);
   const state = await publishReport(deps, ready);
   let prUrl: string;
   try {
