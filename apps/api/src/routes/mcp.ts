@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHttpHandler, type FetchLike } from '@ashlar/mcp';
 import type { App } from '../app.ts';
 
@@ -6,6 +7,8 @@ import type { App } from '../app.ts';
  * the caller's own API key, so validation and permissions are exactly the same.
  */
 export async function mcpRoutes(app: App): Promise<void> {
+  // `request.ip` already honours TRUST_PROXY, so the REST request takes it as its socket address.
+  const callerIp = new AsyncLocalStorage<string>();
   const viaRest: FetchLike = async (url, init) => {
     const { pathname, search } = new URL(url);
     const response = await app.inject({
@@ -13,6 +16,7 @@ export async function mcpRoutes(app: App): Promise<void> {
       url: pathname + search,
       headers: init.headers as Record<string, string>,
       payload: init.body as string | undefined,
+      remoteAddress: callerIp.getStore(),
     });
     return new Response(response.body, {
       status: response.statusCode,
@@ -42,7 +46,7 @@ export async function mcpRoutes(app: App): Promise<void> {
         headers,
         body,
       });
-      const response = await handler.fetch(web, request.body);
+      const response = await callerIp.run(request.ip, () => handler.fetch(web, request.body));
       reply.status(response.status);
       response.headers.forEach((value, name) => reply.header(name, value));
       return reply.send(await response.text());
