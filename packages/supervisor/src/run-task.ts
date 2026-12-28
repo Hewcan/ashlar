@@ -26,7 +26,7 @@ export async function step(deps: Deps): Promise<boolean> {
   } catch (error) {
     const state = deps.store.load();
     if (!state) throw error;
-    await handleFailure(deps, state, pending?.phase, error);
+    await handleFailure(deps, state, error);
     return true;
   }
 }

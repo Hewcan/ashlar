@@ -83,12 +83,7 @@ const isFinal = (error: unknown) =>
  * The pending task could not go on. Throws the error if it must be tried again; otherwise blocks
  * the task, so that it does not hold up the others.
  */
-export async function handleFailure(
-  deps: Deps,
-  state: TaskState,
-  phaseBefore: TaskState['phase'] | undefined,
-  error: unknown,
-): Promise<void> {
+export async function handleFailure(deps: Deps, state: TaskState, error: unknown): Promise<void> {
   const { api, config, store, log } = deps;
   // An internal error can also be an outage, such as the database: then nothing else works.
   const works = () =>
@@ -98,16 +93,18 @@ export async function handleFailure(
     );
   if (isOutage(error) || !(await works())) throw error;
 
-  const attempts = (state.phase === phaseBefore ? state.attempts : 0) + 1;
+  const failedIn = `${state.phase}-${state.round ?? 0}`;
+  const attempts = (state.failedIn === failedIn ? state.attempts : 0) + 1;
   if (!isFinal(error) && attempts < MAX_ATTEMPTS) {
-    store.save({ ...state, attempts });
+    store.save({ ...state, attempts, failedIn });
     throw error;
   }
   if (state.phase !== 'returning') {
     const failed: TaskState = {
       ...state,
-      attempts: 0,
       commented: false,
+      // The comment of this phase is the plan itself.
+      reported: state.reported || (state.phase === 'planned' && state.commented),
       unclaimed: state.phase === 'claiming',
       // The report may be what the server rejects.
       report: isRejected(error) ? undefined : state.report,

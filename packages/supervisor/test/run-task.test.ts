@@ -527,6 +527,38 @@ describe('an error that does not go away', () => {
     expect(await step(t.deps)).toBe(false);
   });
 
+  it('starts the count again in each phase, even if an outage follows the change', async () => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'a');
+    t.deps.openPullRequest = () => Promise.reject(new Error('gh'));
+    for (let attempt = 1; attempt < 5; attempt++) await expect(step(t.deps)).rejects.toThrow('gh');
+    // The fifth failure gives the task back: the comment is published, and then Ashlar goes down.
+    t.server.failures = [{ match: /^PATCH/, status: 503 }];
+    await expect(step(t.deps)).rejects.toThrow();
+    expect(t.store.load()).toMatchObject({ phase: 'returning', commented: true });
+    t.server.failures = [{ match: /^PATCH/, status: 500 }];
+    for (let attempt = 1; attempt < 5; attempt++) await expect(step(t.deps)).rejects.toThrow();
+    t.server.failures = [];
+    await step(t.deps);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments).toHaveLength(1);
+  });
+
+  it('does not publish the plan twice if the task cannot be blocked', async () => {
+    const t = setup();
+    t.deps.config.planLabel = 'plan';
+    const answer = JSON.stringify({ type: 'result', result: 'Tocar a.ts' });
+    t.agent.script = `console.log(${JSON.stringify(answer)})`;
+    const task = t.server.addTask('WEB-1', 'a', { labels: [{ name: 'plan' }] });
+    t.server.failures = [{ match: /^PATCH/, status: 500 }];
+    for (let attempt = 1; attempt <= 5; attempt++) await expect(step(t.deps)).rejects.toThrow();
+    t.server.failures = [];
+    await step(t.deps);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments).toHaveLength(2);
+    expect(t.server.comments.filter(({ body }) => body.includes('Tocar a.ts'))).toHaveLength(1);
+  });
+
   it.each([
     [
       'branch',

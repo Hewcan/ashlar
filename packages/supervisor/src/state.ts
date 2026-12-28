@@ -25,8 +25,10 @@ export interface TaskState {
   base: string;
   repo: string;
   worktree: string;
-  /** Failed attempts in a row of the current phase. Outages do not count. */
+  /** Failed attempts in a row of `failedIn`. Outages do not count. */
   attempts: number;
+  /** Phase and round that `attempts` belongs to: in any other, the count starts again. */
+  failedIn?: string;
   reason?: string;
   /** Given back without a confirmed claim, so it may still be in "to do". */
   unclaimed?: boolean;
