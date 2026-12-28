@@ -36,10 +36,12 @@ const antigravitySchema = z.object({
   denied_actions: z.array(z.object({ action: z.string() })).default([]),
 });
 
+// A bare 401 or 429 can be the line of a stack trace: Antigravity needs the words around it.
 const QUOTA: Record<AgentCli, RegExp> = {
   claude:
     /hit your [\w\s'’-]{0,40}limit|(usage|session|weekly|5-hour|spend) limit reached|out of (extra )?usage|credit balance is too low/i,
-  antigravity: /RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|quota (reached|exceeded|exhausted)|\b429\b/i,
+  antigravity:
+    /RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|quota (reached|exceeded|exhausted)|\b(http(\/[\d.]+)?|status|code|error)[\s:="'(]{1,4}429\b|\b429 too many/i,
   hermes: /Error code: 429|insufficient_quota/i,
 };
 
@@ -47,7 +49,7 @@ const AUTH: Record<AgentCli, RegExp> = {
   claude:
     /run \/login|not logged in|login expired|failed to authenticate|oauth (token|session) (revoked|(has )?expired)|invalid api key|API Error: 401/i,
   antigravity:
-    /UNAUTHENTICATED|not (logged|signed) in|agy login|authentication (required|failed)|(log|sign) in again|invalid_grant|\b401\b/i,
+    /UNAUTHENTICATED|not (logged|signed) in|agy login|authentication (required|failed)|(log|sign) in again|invalid_grant|\b(http(\/[\d.]+)?|status|code|error)[\s:="'(]{1,4}401\b|\b401 unauthorized/i,
   hermes: /Error code: 401|invalid_api_key/i,
 };
 

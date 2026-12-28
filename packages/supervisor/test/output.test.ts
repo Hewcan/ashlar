@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAnswer, parseOutput } from '../src/output.ts';
+import { formatAnswer, isAuthMessage, isQuotaMessage, parseOutput } from '../src/output.ts';
 
 describe('output of each CLI', () => {
   const claude = { type: 'result', is_error: false, result: ' Hecho ', session_id: 's' };
@@ -45,6 +45,16 @@ describe('output of each CLI', () => {
     expect(auth('claude', { ...claude, result: 'Not logged in' })).toBeUndefined();
     expect(auth('antigravity', { status: 'ERROR', error: 'UNAUTHENTICATED' })).toBe(true);
     expect(auth('antigravity', { status: 'ERROR', error: 'sin red' })).toBe(false);
+  });
+
+  it.each([
+    [429, isQuotaMessage, '429 Too Many Requests'],
+    [401, isAuthMessage, '401 Unauthorized'],
+  ])('a %i of Antigravity only counts as an HTTP error', (code, matches, line) => {
+    const errors = [`HTTP/1.1 ${code}`, `Error ${code}: x`, `{"code": ${code}}`, `status=${code}`];
+    for (const text of [line, ...errors]) expect(matches('antigravity', text), text).toBe(true);
+    const others = [`at main.go:${code}:7`, `pid ${code}`, `${code} passed`, `Error: a.ts:${code}`];
+    for (const text of others) expect(matches('antigravity', text), text).toBe(false);
   });
 
   it('finds the errors of Antigravity, which may exit with 0', () => {

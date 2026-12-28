@@ -32,6 +32,8 @@ const PARTLY_INDEPENDENT =
 /** The work is committed: it goes to the review or, without one, to the pull request. */
 export async function deliver(deps: Deps, state: TaskState, run: AgentRun): Promise<void> {
   const { config, store } = deps;
+  // The agent works again: a later failure, also of the reviewer, is the first one in a row.
+  store.clearWaits(state.task, EVERY_TASK);
   const report = answerOf(deps, run);
   if (config.review && run.cli !== 'antigravity') {
     const next: TaskState = {

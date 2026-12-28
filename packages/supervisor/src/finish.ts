@@ -111,9 +111,9 @@ export async function postpone(
   { failure, quota, auth, cli }: AgentRun,
 ): Promise<void> {
   const { config, store, log } = deps;
-  const { until, failures } = extendWait(deps, state.task);
+  const { until: own, failures } = extendWait(deps, state.task);
   // The other tasks may still work if Antigravity failed for another reason.
-  if (quota || auth) extendWait(deps, EVERY_TASK);
+  const until = quota || auth ? Math.max(own, extendWait(deps, EVERY_TASK).until) : own;
   const reason =
     cli === config.cli
       ? failure!

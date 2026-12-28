@@ -165,6 +165,37 @@ describe('without quota or session, the whole queue waits', () => {
   });
 });
 
+describe('the waits start again once the agent has worked', () => {
+  const DONE = write('a.txt') + claude({ result: 'Hecho' });
+  const REVIEWER_NO_QUOTA = `console.error('RESOURCE_EXHAUSTED'); process.exit(1)`;
+
+  it.each([
+    ['the reviewer fails', [DONE], [REVIEWER_NO_QUOTA], 'Revisión aplazada'],
+    ['the correction fails', [DONE, NO_QUOTA], [verdict('changes')], 'Tarea aplazada'],
+  ])('%s', async (_name, scripts, reviews, comment) => {
+    const t = fallback({ claude: [NO_QUOTA, NO_QUOTA, ...scripts], reviews });
+    t.deps.config.fallback = false;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await step(t.deps);
+      t.later();
+    }
+    expect(t.store.waits[EVERY_TASK]!.failures).toBe(2);
+    await step(t.deps);
+    for (const { failures } of Object.values(t.store.waits)) expect(failures).toBe(1);
+    expect(EVERY_TASK in t.store.waits).toBe(true);
+    expect(t.bodies().at(-1)).toContain(comment);
+  });
+
+  it('the log says until when the queue really waits', async () => {
+    const t = fallback({ claude: [NO_QUOTA] });
+    t.deps.config.fallback = false;
+    t.store.waits = { [EVERY_TASK]: { until: 0, failures: 3 } };
+    await step(t.deps);
+    const until = new Date(t.store.waits[EVERY_TASK]!.until).toISOString();
+    expect(t.events).toContainEqual(expect.objectContaining({ event: 'task_postponed', until }));
+  });
+});
+
 describe('when Antigravity cannot go on either', () => {
   it.each([
     ['no quota', AGY_NO_QUOTA, true],
