@@ -81,7 +81,7 @@ export async function getBoard(
   return board;
 }
 
-/** Serializes everything that numbers, ranks or restructures the tasks of a board. */
+/** Serializes every change to the tasks of a board. Take it before locking any of them. */
 export async function lockBoard(tx: Tx, boardId: string): Promise<BoardRow> {
   const [board] = await tx.select().from(boards).where(eq(boards.id, boardId)).for('update');
   if (!board) throw notFound('Board');
@@ -205,6 +205,7 @@ export async function deleteBoard(db: Db, board: BoardRow): Promise<void> {
   if (!board.archivedAt)
     throw conflict('board_not_archived', 'Archive the board before deleting it');
   await db.transaction(async (tx) => {
+    await lockBoard(tx, board.id);
     // Tasks reference statuses without cascade, so they go first.
     await tx.delete(tasks).where(eq(tasks.boardId, board.id));
     await tx.delete(boards).where(eq(boards.id, board.id));
