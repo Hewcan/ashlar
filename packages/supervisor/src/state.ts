@@ -6,9 +6,10 @@ export interface TaskState {
   /**
    * claiming: the claim may not have reached the server. running: the agent is working.
    * publishing: the work is committed. returning: it failed and the task must be given back.
-   * planned: the plan is ready to be published.
+   * planned: the plan is ready to be published. reviewing: another agent checks the committed
+   * work. fixing: the agent corrects what the review asked for.
    */
-  phase: 'claiming' | 'running' | 'publishing' | 'returning' | 'planned';
+  phase: 'claiming' | 'running' | 'publishing' | 'returning' | 'planned' | 'reviewing' | 'fixing';
   task: string;
   title: string;
   branch: string;
@@ -19,9 +20,23 @@ export interface TaskState {
   attempts: number;
   reason?: string;
   commented?: boolean;
-  /** Final answer of the agent, ready to publish. */
+  /** Comment waiting to be published, such as the final answer of the agent. */
   report?: string;
   reported?: boolean;
+  /** Session of the agent that implemented the task, to continue it. */
+  sessionId?: string;
+  /** Last answer of the agent, for the reviewer. */
+  answer?: string;
+  /** Corrections already made. */
+  round?: number;
+  /** Failed attempts of the current review. */
+  reviewFailures?: number;
+  /** What the last review asked for. */
+  requests?: string;
+  /** The commit that was approved: nothing else can be published. */
+  approvedTip?: string;
+  /** What the pull request says about the review. */
+  reviewNote?: string;
 }
 
 export class Store {

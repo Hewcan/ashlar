@@ -58,6 +58,11 @@ const envSchema = z.object({
     }),
   SUPERVISOR_REPORT: z.enum(['true', 'false']).default('false'),
   SUPERVISOR_PLAN_LABEL: z.string().trim().max(40).optional(),
+  SUPERVISOR_REVIEW: z.enum(['true', 'false']).default('false'),
+  SUPERVISOR_REVIEW_ROUNDS: z.coerce.number().int().min(0).max(10).default(2),
+  SUPERVISOR_REVIEW_TIMEOUT_MINUTES: minutes(10, 24 * 60),
+  SUPERVISOR_REVIEW_MODEL: z.string().trim().optional(),
+  SUPERVISOR_ANTIGRAVITY_BIN: z.string().default('agy'),
   SUPERVISOR_POLL_SECONDS: z.coerce.number().int().min(5).max(3600).default(60),
   SUPERVISOR_TIMEOUT_MINUTES: minutes(60, 24 * 60),
   SUPERVISOR_CLEANUP_TIME: z
@@ -86,6 +91,13 @@ export interface Config {
   report: boolean;
   /** Tasks with this label only get a plan. Without it, there are no plans. */
   planLabel?: string;
+  /** Antigravity must approve the work before it is published. */
+  review: boolean;
+  /** Corrections the agent can make before the task is blocked. */
+  reviewRounds: number;
+  reviewTimeoutMs: number;
+  reviewModel?: string;
+  antigravityBin: string;
   pollMs: number;
   timeoutMs: number;
   cleanupTime: string;
@@ -124,6 +136,11 @@ export function loadConfig(source: NodeJS.ProcessEnv): Config {
     allowedCommands: env.SUPERVISOR_ALLOWED_COMMANDS,
     report: env.SUPERVISOR_REPORT === 'true',
     planLabel: env.SUPERVISOR_PLAN_LABEL,
+    review: env.SUPERVISOR_REVIEW === 'true',
+    reviewRounds: env.SUPERVISOR_REVIEW_ROUNDS,
+    reviewTimeoutMs: env.SUPERVISOR_REVIEW_TIMEOUT_MINUTES * 60_000,
+    reviewModel: env.SUPERVISOR_REVIEW_MODEL,
+    antigravityBin: env.SUPERVISOR_ANTIGRAVITY_BIN,
     pollMs: env.SUPERVISOR_POLL_SECONDS * 1000,
     timeoutMs: env.SUPERVISOR_TIMEOUT_MINUTES * 60_000,
     cleanupTime: env.SUPERVISOR_CLEANUP_TIME,

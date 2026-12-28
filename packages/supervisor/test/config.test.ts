@@ -14,6 +14,9 @@ describe('configuration', () => {
     expect(load({ SUPERVISOR_ALLOWED_COMMANDS: '' })).toMatchObject({
       skipPermissions: false,
       report: false,
+      review: false,
+      reviewRounds: 2,
+      reviewTimeoutMs: 600_000,
       allowedCommands: ['git status', 'git diff', 'git log', 'git add', 'git commit'],
       timeoutMs: 3_600_000,
       bin: 'claude',

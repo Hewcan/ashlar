@@ -131,6 +131,42 @@ export async function committedFiles(
   );
 }
 
+/** What the branch changes since it left the base, as a pull request shows it. */
+export const branchDiff = (repo: string, branch: string, base: string) =>
+  git(
+    repo,
+    ...[
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+    ],
+    `${remoteRef(base)}...${localRef(branch)}`,
+  );
+
+/** Final version of the files the branch adds or changes. Null: binary or unreadable. */
+export async function branchContents(
+  repo: string,
+  branch: string,
+  base: string,
+): Promise<{ path: string; text: string | null }[]> {
+  const range = `${remoteRef(base)}...${localRef(branch)}`;
+  const names = await git(
+    repo,
+    ...['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', range],
+  );
+  const files = [];
+  for (const path of paths(names)) {
+    const text = await git(repo, 'cat-file', 'blob', `${localRef(branch)}:${path}`).catch(
+      () => null,
+    );
+    files.push({ path, text: text?.includes('\0') ? null : text });
+  }
+  return files;
+}
+
 /** Commits what the agent left uncommitted. Fails if it moved to another branch. */
 export async function commitPending(path: string, branch: string, message: string): Promise<void> {
   const head = await git(path, 'rev-parse', '--symbolic-full-name', 'HEAD');

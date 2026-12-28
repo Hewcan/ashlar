@@ -8,7 +8,7 @@ import type { AgentOptions } from '../src/agents.ts';
 import { Api } from '../src/api.ts';
 import type { Config } from '../src/config.ts';
 import type { PullRequest } from '../src/github.ts';
-import type { Deps } from '../src/run-task.ts';
+import type { Deps } from '../src/deps.ts';
 import { Store } from '../src/state.ts';
 
 export const sh = (cwd: string, ...args: string[]) =>
@@ -182,6 +182,10 @@ export const testConfig = (changes: Partial<Config> = {}): Config => ({
   skipPermissions: false,
   allowedCommands: ['git status', 'npm test'],
   report: false,
+  review: false,
+  reviewRounds: 2,
+  reviewTimeoutMs: 30_000,
+  antigravityBin: 'agy',
   pollMs: 10,
   timeoutMs: 30_000,
   cleanupTime: '03:30',
@@ -203,6 +207,7 @@ export function setup() {
     prompts: [] as string[],
     options: [] as AgentOptions[],
   };
+  const reviewer = { scripts: [] as string[], messages: [] as string[] };
   const deps: Deps = {
     config: testConfig({ dataDir: store.dir }),
     api: server.api(),
@@ -214,6 +219,11 @@ export function setup() {
       agent.options.push(options);
       return { file: process.execPath, args: ['-e', agent.script], input: prompt };
     },
+    reviewCommand: (message) => {
+      reviewer.messages.push(message);
+      const script = reviewer.scripts.shift() ?? 'process.exit(9)';
+      return { file: process.execPath, args: ['-e', script], input: message };
+    },
     openPullRequest: async (_repo, pr) => {
       pullRequests.push(pr);
       return `https://github.com/x/y/pull/${pullRequests.length}`;
@@ -221,5 +231,16 @@ export function setup() {
   };
   const remoteBranches = () =>
     sh(fixture.remote, 'for-each-ref', '--format=%(refname:short)').split('\n');
-  return { ...fixture, server, store, stop, pullRequests, events, agent, deps, remoteBranches };
+  return {
+    ...fixture,
+    server,
+    store,
+    stop,
+    pullRequests,
+    events,
+    agent,
+    reviewer,
+    deps,
+    remoteBranches,
+  };
 }
