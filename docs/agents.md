@@ -81,7 +81,8 @@ Otras herramientas: `list_sprints` y `get_sprint` para la planificación; `list_
 La misma API sin MCP. El esquema OpenAPI está en `/openapi.json` y la documentación interactiva en `/docs` del puerto web.
 
 ```bash
-export CURL_CA_BUNDLE=/etc/ashlar/ca.crt
-curl -H "Authorization: Bearer $ASHLAR_API_KEY" "https://api.homelab.internal:8443/api/v1/tasks?board=WEB&category=todo"
-curl -X POST -H "Authorization: Bearer $ASHLAR_API_KEY" https://api.homelab.internal:8443/api/v1/tasks/WEB-12/claim
+curl --cacert /etc/ashlar/ca.crt -H "Authorization: Bearer $ASHLAR_API_KEY" \
+  "https://api.homelab.internal:8443/api/v1/tasks?board=WEB&category=todo"
+curl --cacert /etc/ashlar/ca.crt -X POST -H "Authorization: Bearer $ASHLAR_API_KEY" \
+  https://api.homelab.internal:8443/api/v1/tasks/WEB-12/claim
 ```
