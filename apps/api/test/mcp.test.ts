@@ -105,3 +105,36 @@ describe.each([
 it('rejects MCP requests without a valid key', async () => {
   await expect(connect(http('ash_wrong'))).rejects.toThrow();
 });
+
+const proxied = await setupApp({ TRUST_PROXY: '10.0.0.1' });
+it.each([
+  ['behind a trusted proxy', '10.0.0.1', '203.0.113.7'],
+  ['with a forged header', '198.51.100.9', '198.51.100.9'],
+])('uses the real client IP %s', async (name, remoteAddress, expected) => {
+  const key = (await proxied.admin.post('/api-keys', { name, allBoards: 'read' })).body;
+  const send = (method: 'GET' | 'POST', url: string, payload?: object) =>
+    proxied.agents.inject({
+      method,
+      url,
+      remoteAddress,
+      headers: {
+        authorization: `Bearer ${key.secret}`,
+        accept: 'application/json, text/event-stream',
+        'x-forwarded-for': '192.0.2.66, 203.0.113.7',
+      },
+      payload,
+    });
+  const response = await send('POST', '/mcp', {
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: { name: 'list_boards', arguments: {} },
+  });
+  expect(response.statusCode).toBe(200);
+
+  const keys: { name: string; lastUsedIp: string }[] = (await proxied.admin.get('/api-keys')).body;
+  expect(keys.find((item) => item.name === name)?.lastUsedIp).toBe(expected);
+  // The MCP request, its REST call and this one all count against the same IP.
+  const next = await send('GET', '/api/v1/boards');
+  expect(next.headers['x-ratelimit-remaining']).toBe('1197');
+});
