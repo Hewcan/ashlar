@@ -320,6 +320,33 @@ describe('a blocked task', () => {
     expect(files).toEqual(expect.arrayContaining(['half.txt', 'rest.txt']));
   });
 
+  it('gets its pull request on a retry without changes if only creating it had failed', async () => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
+    const open = t.deps.openPullRequest;
+    t.deps.openPullRequest = () => Promise.reject(new Error('gh'));
+    for (let attempt = 1; attempt < 5; attempt++) await expect(step(t.deps)).rejects.toThrow();
+    await step(t.deps);
+    expect(task.status.category).toBe('blocked');
+    expect(t.remoteBranches()).toContain(BRANCH);
+
+    t.deps.openPullRequest = open;
+    t.agent.script = ';';
+    task.status = statusOf('todo');
+    await step(t.deps);
+    expect(task).toMatchObject({
+      status: { category: 'review' },
+      prUrl: 'https://github.com/x/y/pull/1',
+    });
+
+    // With the pull request open, doing nothing is a failure again.
+    task.status = statusOf('todo');
+    await step(t.deps);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments.at(-1)!.body).toContain('sin hacer cambios');
+    expect(t.pullRequests).toHaveLength(1);
+  });
+
   it('is released if the board has no blocked status', async () => {
     const { task, server } = await failed((t) => {
       t.server.statuses = t.server.statuses.filter(({ category }) => category !== 'blocked');

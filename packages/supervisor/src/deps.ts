@@ -13,5 +13,6 @@ export interface Deps {
   signal: AbortSignal;
   command: (prompt: string, options?: AgentOptions) => AgentCommand;
   reviewCommand: (message: string) => AgentCommand;
+  hasPullRequest: (repo: string, branch: string, tip: string) => Promise<boolean>;
   openPullRequest: (repo: string, pr: PullRequest) => Promise<string>;
 }

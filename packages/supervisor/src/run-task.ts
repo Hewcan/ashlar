@@ -127,7 +127,9 @@ async function implement(deps: Deps, state: TaskState, task: Task): Promise<void
       if (failure) run.answer = '';
     }
     if (!failure) {
-      const worked = await git.hasNewWork(state.repo, state.branch, state.base);
+      const worked =
+        (await git.hasNewWork(state.repo, state.branch, state.base)) ||
+        (await lacksPullRequest(deps, state));
       failure = worked ? null : 'El agente terminó sin hacer cambios.';
     }
   } catch (error) {
@@ -139,6 +141,12 @@ async function implement(deps: Deps, state: TaskState, task: Task): Promise<void
     return giveBack(deps, { ...state, report: answerOf(deps, run) }, withLog(failure, run));
   }
   await deliver(deps, state, run!);
+}
+
+/** An earlier attempt pushed the branch but could not open its pull request. */
+async function lacksPullRequest(deps: Deps, { repo, branch, base }: TaskState): Promise<boolean> {
+  const tip = await git.uploadedTip(repo, branch, base);
+  return tip !== null && !(await deps.hasPullRequest(repo, branch, tip));
 }
 
 /** Only reads the code: nothing is committed or pushed, and the task gets no branch. */
