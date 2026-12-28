@@ -10,7 +10,7 @@ value() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n1 | tr -d "\"'\r"; }
 bind_ip=$(value AGENT_BIND_IP)
 case $bind_ip in
   '' | 0.0.0.0 | '::' | '[::]' | '*')
-    echo "AGENT_BIND_IP must be the private IP of this VM, never empty or 0.0.0.0" >&2
+    echo "AGENT_BIND_IP must be 127.0.0.1 (behind a TLS proxy) or a private IP, never empty or 0.0.0.0" >&2
     exit 1
     ;;
 esac

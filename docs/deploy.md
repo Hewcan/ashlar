@@ -17,7 +17,7 @@ deploy/deploy.sh
 | ---------------- | ----------------------------------------------------------------------- |
 | `PUBLIC_URL`     | La dirección del navegador, por ejemplo `https://ashlar.midominio.com`  |
 | `ADMIN_PASSWORD` | 12 caracteres o más. Solo se usa en el primer arranque: bórrala después |
-| `AGENT_BIND_IP`  | IP privada fija de la VM. `deploy.sh` rechaza `0.0.0.0`                 |
+| `AGENT_BIND_IP`  | `127.0.0.1`, con [TLS delante](#tls-para-el-puerto-de-agentes)          |
 | `SHARED_NETWORK` | Red Docker de n8n (`docker network ls`)                                 |
 | `N8N_URL`        | Dirección de n8n desde Ashlar, por ejemplo `http://n8n:5678`            |
 
@@ -25,13 +25,15 @@ Guarda `APP_SECRET` fuera de la VM, por ejemplo en Infisical. Sin él no se pued
 
 ## Red
 
-| Puerto                 | Escucha en               | Quién lo usa               |
-| ---------------------- | ------------------------ | -------------------------- |
-| Web (3000)             | `127.0.0.1`              | Proxy y Cloudflare Tunnel  |
-| Agentes (3001)         | `AGENT_BIND_IP`          | VM de agentes, con API key |
-| Agentes por red Docker | `http://ashlar-api:3001` | n8n                        |
+| Puerto                 | Escucha en                    | Quién lo usa               |
+| ---------------------- | ----------------------------- | -------------------------- |
+| Web (3000)             | `127.0.0.1`                   | Proxy y Cloudflare Tunnel  |
+| Agentes (3001), HTTP   | `AGENT_BIND_IP` (`127.0.0.1`) | Proxy con TLS              |
+| Agentes (8443), HTTPS  | IP privada, en el proxy       | VM de agentes, con API key |
+| Agentes por red Docker | `http://ashlar-api:3001`      | n8n                        |
 
-- Docker abre sus puertos sin pasar por `ufw`. Limita el puerto de agentes en el cortafuegos de Proxmox.
+- Limita el 8443 a la VM de agentes en el cortafuegos de Proxmox.
+- Docker abre sus puertos sin pasar por `ufw`: si `AGENT_BIND_IP` es una IP privada, el 3001 queda accesible **sin cifrar** desde la red.
 - **Proxy instalado en la VM:** apunta a `127.0.0.1:3000`.
 - **Proxy o cloudflared en Docker:** no alcanzan el `127.0.0.1` de la VM. Conéctalos a `SHARED_NETWORK` y apunta a `ashlar-api:3000`.
 - Los demás contenedores de esa red también alcanzan el puerto web. Lo protege el login.
@@ -46,6 +48,64 @@ http://ashlar.midominio.com {
 ```
 
 `TRUST_PROXY` indica qué proxies pueden informar de la IP real del visitante. El valor de ejemplo cubre el propio equipo y las redes habituales de Docker.
+
+### TLS para el puerto de agentes
+
+Ashlar sirve ese puerto en HTTP y la API key viaja en cada petición. Pon delante un proxy con TLS: el supervisor solo acepta `https://`. En el ejemplo, Caddy está instalado en la VM de Ashlar, `10.0.0.5` es su IP privada y `api.homelab.internal` el nombre que usarán los agentes.
+
+1. **Cierra el acceso sin cifrar.** Pon `AGENT_BIND_IP=127.0.0.1` en `.env` y ejecuta `deploy/deploy.sh`. Los agentes que ya estuvieran conectados pierden el acceso hasta el último paso.
+
+2. **Haz que el nombre apunte a la VM.** Crea el registro en tu DNS interno o añade `10.0.0.5 api.homelab.internal` a `/etc/hosts` en la VM de agentes.
+
+3. **Elige el certificado** y añade el bloque a `/etc/caddy/Caddyfile`.
+
+   Con la CA que Caddy crea por su cuenta (renueva los certificados del servidor solo):
+
+   ```
+   https://api.homelab.internal:8443 {
+     bind 10.0.0.5
+     tls internal
+     reverse_proxy 127.0.0.1:3001
+   }
+   ```
+
+   Con una CA que ya tengas, emite un certificado de servidor con `api.homelab.internal` como nombre alternativo (SAN) y sustituye `tls internal` por:
+
+   ```
+   tls /etc/caddy/ashlar.crt /etc/caddy/ashlar.key
+   ```
+
+   Si hay una CA intermedia, `ashlar.crt` contiene el certificado del servidor seguido del intermedio. La clave debe poder leerla solo el usuario `caddy` (`chown caddy:caddy` y `chmod 600`) y nunca va en el repositorio. Caddy no renueva este certificado: hazlo tú antes de que caduque.
+
+4. **Aplica la configuración:** `sudo systemctl reload caddy`.
+
+5. **Copia el certificado raíz de la CA a la VM de agentes.** Solo el certificado, nunca su clave (`root.key`). Con `tls internal` y Caddy instalado con el paquete de Debian o Ubuntu:
+
+   ```bash
+   sudo install -m644 /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt /tmp/ashlar-ca.crt
+   scp /tmp/ashlar-ca.crt VM_AGENTES:/tmp/
+   ```
+
+   Con tu propia CA, copia su certificado raíz en formato PEM con ese mismo nombre. Después, en la VM de agentes:
+
+   ```bash
+   sudo install -Dm644 /tmp/ashlar-ca.crt /etc/ashlar/ca.crt
+   ```
+
+6. **Comprueba desde la VM de agentes:**
+
+   ```bash
+   curl -i --cacert /etc/ashlar/ca.crt https://api.homelab.internal:8443/api/v1/me   # 401: TLS funciona
+   curl -m 5 http://10.0.0.5:3001/api/v1/me   # Debe fallar: ya no hay acceso sin cifrar
+   ```
+
+7. **Configura los agentes** con la dirección nueva y la CA: [clientes MCP y REST](agents.md#certificado-de-una-ca-propia) y [supervisor](../packages/supervisor/README.md#ca-propia). Si sus API keys han viajado por `http://`, cámbialas por otras nuevas.
+
+n8n no cambia: sigue en `http://ashlar-api:3001` por la red Docker, que no pasa por el proxy ni por `AGENT_BIND_IP`. Deja `INTERNAL_API_URL` con esa dirección.
+
+- **Proxy en Docker:** conéctalo a `SHARED_NETWORK`, apunta a `ashlar-api:3001` y publica su puerto 8443 en la IP privada. `AGENT_BIND_IP` sigue siendo `127.0.0.1`.
+- **Proxy en otra máquina:** `AGENT_BIND_IP` debe ser la IP privada, y el tramo entre el proxy y Ashlar va sin cifrar. Limita el 3001 a la IP del proxy en el cortafuegos.
+- **Copias:** `deploy/backup.sh` no incluye la CA de Caddy. Si se pierde `/var/lib/caddy`, Caddy crea otra y hay que repetir los pasos 5 a 7.
 
 ## Actualizar
 

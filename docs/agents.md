@@ -1,13 +1,28 @@
 # Conectar agentes
 
-Los agentes usan el puerto de agentes (`AGENT_BIND_IP:3001`) con una API key por agente. Créala en **Ajustes generales**, elige el agente y dale permiso de escritura. Los cambios quedan firmados con su nombre.
+Los agentes usan el puerto de agentes, por HTTPS y con una API key por agente. En los ejemplos es `https://api.homelab.internal:8443`: antes hay que [ponerle TLS](deploy.md#tls-para-el-puerto-de-agentes). Crea la clave en **Ajustes generales**, elige el agente y dale permiso de escritura. Los cambios quedan firmados con su nombre.
+
+## Certificado de una CA propia
+
+Si el certificado lo firma tu CA o la de Caddy, cada cliente necesita el certificado raíz, aquí en `/etc/ashlar/ca.crt`. Con un certificado público, omite este apartado y las opciones de CA de los ejemplos.
+
+- **Clientes con Node, como Claude Code:** ejecuta `export NODE_EXTRA_CA_CERTS=/etc/ashlar/ca.crt` antes de abrirlos, o añádelo a `~/.profile`.
+- **curl:** `--cacert /etc/ashlar/ca.crt`.
+- **Otros clientes:** muchos usan los certificados del sistema. En Ubuntu:
+
+  ```bash
+  sudo cp /etc/ashlar/ca.crt /usr/local/share/ca-certificates/ashlar.crt
+  sudo update-ca-certificates
+  ```
+
+No desactives la verificación de TLS (`curl -k`, `NODE_TLS_REJECT_UNAUTHORIZED=0`): otro equipo de la red podría hacerse pasar por Ashlar y quedarse con la API key.
 
 ## MCP por HTTP (recomendado)
 
 No hay que instalar nada en la VM de agentes. Ejemplo con Claude Code:
 
 ```bash
-claude mcp add --transport http ashlar http://IP_PRIVADA:3001/mcp \
+claude mcp add --transport http ashlar https://api.homelab.internal:8443/mcp \
   --header "Authorization: Bearer ash_..."
 ```
 
@@ -18,7 +33,7 @@ Configuración equivalente para otros clientes MCP (el nombre exacto de los camp
   "mcpServers": {
     "ashlar": {
       "type": "http",
-      "url": "http://IP_PRIVADA:3001/mcp",
+      "url": "https://api.homelab.internal:8443/mcp",
       "headers": { "Authorization": "Bearer ash_..." }
     }
   }
@@ -35,7 +50,11 @@ Para clientes sin HTTP. `npm run build -w @ashlar/mcp` genera un único archivo,
     "ashlar": {
       "command": "node",
       "args": ["/opt/ashlar/ashlar-mcp.js"],
-      "env": { "ASHLAR_URL": "http://IP_PRIVADA:3001", "ASHLAR_API_KEY": "ash_..." }
+      "env": {
+        "ASHLAR_URL": "https://api.homelab.internal:8443",
+        "ASHLAR_API_KEY": "ash_...",
+        "NODE_EXTRA_CA_CERTS": "/etc/ashlar/ca.crt"
+      }
     }
   }
 }
@@ -62,6 +81,8 @@ Otras herramientas: `list_sprints` y `get_sprint` para la planificación; `list_
 La misma API sin MCP. El esquema OpenAPI está en `/openapi.json` y la documentación interactiva en `/docs` del puerto web.
 
 ```bash
-curl -H "Authorization: Bearer $ASHLAR_API_KEY" "http://IP_PRIVADA:3001/api/v1/tasks?board=WEB&category=todo"
-curl -X POST -H "Authorization: Bearer $ASHLAR_API_KEY" http://IP_PRIVADA:3001/api/v1/tasks/WEB-12/claim
+curl --cacert /etc/ashlar/ca.crt -H "Authorization: Bearer $ASHLAR_API_KEY" \
+  "https://api.homelab.internal:8443/api/v1/tasks?board=WEB&category=todo"
+curl --cacert /etc/ashlar/ca.crt -X POST -H "Authorization: Bearer $ASHLAR_API_KEY" \
+  https://api.homelab.internal:8443/api/v1/tasks/WEB-12/claim
 ```

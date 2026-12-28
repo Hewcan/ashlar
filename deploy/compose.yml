@@ -57,7 +57,8 @@ services:
     <<: *app
     ports:
       - '127.0.0.1:${WEB_PUBLISHED_PORT:-3000}:3000'
-      - '${AGENT_BIND_IP:?Set AGENT_BIND_IP to the private IP of this VM}:${AGENT_PUBLISHED_PORT:-3001}:3001'
+      # Plain HTTP: keep it on 127.0.0.1 behind a TLS proxy, see docs/deploy.md.
+      - '${AGENT_BIND_IP:?Set AGENT_BIND_IP to 127.0.0.1 behind a TLS proxy}:${AGENT_PUBLISHED_PORT:-3001}:3001'
     networks:
       internal:
       shared: { aliases: [ashlar-api] }

@@ -58,7 +58,7 @@ Markdown description, comments from you and your agents, history, branch and pul
 Create an API key in **Ajustes generales** (general settings), then add the MCP server. With Claude Code:
 
 ```bash
-claude mcp add --transport http ashlar http://PRIVATE_IP:3001/mcp \
+claude mcp add --transport http ashlar https://api.homelab.internal:8443/mcp \
   --header "Authorization: Bearer ash_..."
 ```
 
@@ -74,7 +74,7 @@ cp .env.example .env && chmod 600 .env   # fill in the values
 deploy/deploy.sh
 ```
 
-The script checks the configuration, builds the image, applies the migrations and starts the services. The web port only listens on `127.0.0.1`, so put a reverse proxy or a tunnel in front of it. Agents use a separate port on a private IP. See [Deployment](docs/deploy.md) for networking, updates and backups.
+The script checks the configuration, builds the image, applies the migrations and starts the services. The web port only listens on `127.0.0.1`, so put a reverse proxy or a tunnel in front of it. Agents use a separate port, which also needs a proxy with TLS. See [Deployment](docs/deploy.md) for networking, TLS, updates and backups.
 
 ## Development
 
