@@ -131,6 +131,8 @@ Restaurar sustituye **todos** los datos actuales:
 deploy/restore.sh backups/ashlar-AAAAMMDD-HHMMSS.dump
 ```
 
+La copia se restaura y se migra en una base temporal, con la API en marcha. Solo si termina bien sustituye a la actual, con una parada breve; si falla, los datos actuales no cambian. Mientras tanto hace falta espacio en disco para las dos bases, y lo que se escriba durante la restauración se pierde con el cambio.
+
 ## Problemas frecuentes
 
 - **`Origin not allowed: check PUBLIC_URL`:** `PUBLIC_URL` no coincide con la dirección del navegador.
