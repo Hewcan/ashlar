@@ -35,6 +35,12 @@ describe('command line', () => {
   });
 });
 
+it.each(['claude', 'antigravity'] as const)('%s answers in JSON only for a report', (cli) => {
+  expect(agentCommand(testConfig({ cli }), 'x').args).not.toContain('--output-format');
+  const { args } = agentCommand(testConfig({ cli, report: true }), 'x');
+  expect(args[args.indexOf('--output-format') + 1]).toBe('json');
+});
+
 it('removes the credentials from the environment of the agent', () => {
   const env = agentEnv(
     {
@@ -68,6 +74,20 @@ it('limits the size of the prompt', () => {
   const task = { key: 'WEB-1', title: 'T', description: 'ñ'.repeat(100_000) } as Task;
   const comments = [{ author: { name: 'Yo' }, body: 'c' }] as Comment[];
   expect(Buffer.byteLength(buildPrompt(task, comments, 'agent/WEB-1-t'))).toBeLessThan(110_000);
+});
+
+it('drops the oldest comments first', () => {
+  const task = { key: 'WEB-1', title: 'T', description: 'd'.repeat(90_000) } as Task;
+  const comments = ['primero', 'medio', 'ultimo'].map((word) => ({
+    author: { name: 'Yo' },
+    body: `${word} ${'c'.repeat(20_000)}`,
+  })) as Comment[];
+  const prompt = buildPrompt(task, comments, 'agent/WEB-1-t');
+  expect(prompt).not.toContain('primero');
+  expect(prompt).toContain('omitidos');
+  expect(prompt.indexOf('medio')).toBeGreaterThan(0);
+  expect(prompt.indexOf('ultimo')).toBeGreaterThan(prompt.indexOf('medio'));
+  expect(Buffer.byteLength(prompt)).toBeLessThan(110_000);
 });
 
 describe('pull requests', () => {

@@ -174,6 +174,7 @@ export const testConfig = (changes: Partial<Config> = {}): Config => ({
   extraArgs: [],
   skipPermissions: false,
   allowedCommands: ['git status', 'npm test'],
+  report: false,
   pollMs: 10,
   timeoutMs: 30_000,
   cleanupTime: '03:30',

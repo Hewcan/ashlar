@@ -55,22 +55,23 @@ Para actualizar, copia el nuevo `ashlar-supervisor.js` y ejecuta `systemctl --us
 
 Las claves van solo en `~/.config/ashlar-supervisor/<agente>.env`, con permisos `600` y fuera del repositorio. systemd no lee `~/.profile` ni `~/.bashrc`, y en este archivo no sustituye variables como `$HOME`: usa rutas absolutas.
 
-| Variable                        | Por defecto                               | Uso                                                                  |
-| ------------------------------- | ----------------------------------------- | -------------------------------------------------------------------- |
-| `ASHLAR_URL`                    | Obligatoria                               | Dirección HTTPS del puerto de agentes                                |
-| `ASHLAR_API_KEY`                | Obligatoria                               | API key del agente                                                   |
-| `SUPERVISOR_AGENT`              | Obligatoria                               | Slug del agente. Debe ser el de la API key                           |
-| `SUPERVISOR_CLI`                | Obligatoria                               | `claude`, `antigravity` o `hermes`                                   |
-| `NODE_EXTRA_CA_CERTS`           |                                           | Certificado de tu CA propia, en formato PEM                          |
-| `SUPERVISOR_ALLOWED_COMMANDS`   | `git` local                               | Comandos autorizados, separados por comas. Ver [Permisos](#permisos) |
-| `SUPERVISOR_SKIP_PERMISSIONS`   | `false`                                   | Quita todos los límites. Ver [Permisos](#permisos)                   |
-| `SUPERVISOR_CLI_BIN`            | `claude`, `agy` o `hermes`                | Ruta de la CLI                                                       |
-| `SUPERVISOR_CLI_ARGS`           |                                           | Argumentos extra separados por espacios, como `--model opus`         |
-| `SUPERVISOR_POLL_SECONDS`       | `60`                                      | Espera entre consultas                                               |
-| `SUPERVISOR_TIMEOUT_MINUTES`    | `60`                                      | Tiempo máximo del agente por tarea                                   |
-| `SUPERVISOR_CLEANUP_TIME`       | `03:30`                                   | Hora local de la limpieza                                            |
-| `SUPERVISOR_LOG_RETENTION_DAYS` | `30`                                      | Días que se guarda la salida de los agentes                          |
-| `SUPERVISOR_DATA_DIR`           | `~/.local/state/ashlar-supervisor/<slug>` | Worktrees, registros y estado                                        |
+| Variable                        | Por defecto                               | Uso                                                                     |
+| ------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
+| `ASHLAR_URL`                    | Obligatoria                               | Dirección HTTPS del puerto de agentes                                   |
+| `ASHLAR_API_KEY`                | Obligatoria                               | API key del agente                                                      |
+| `SUPERVISOR_AGENT`              | Obligatoria                               | Slug del agente. Debe ser el de la API key                              |
+| `SUPERVISOR_CLI`                | Obligatoria                               | `claude`, `antigravity` o `hermes`                                      |
+| `NODE_EXTRA_CA_CERTS`           |                                           | Certificado de tu CA propia, en formato PEM                             |
+| `SUPERVISOR_ALLOWED_COMMANDS`   | `git` local                               | Comandos autorizados, separados por comas. Ver [Permisos](#permisos)    |
+| `SUPERVISOR_SKIP_PERMISSIONS`   | `false`                                   | Quita todos los límites. Ver [Permisos](#permisos)                      |
+| `SUPERVISOR_CLI_BIN`            | `claude`, `agy` o `hermes`                | Ruta de la CLI                                                          |
+| `SUPERVISOR_CLI_ARGS`           |                                           | Argumentos extra separados por espacios, como `--model opus`            |
+| `SUPERVISOR_REPORT`             | `false`                                   | Comenta la respuesta del agente. Ver [Respuesta](#respuesta-del-agente) |
+| `SUPERVISOR_POLL_SECONDS`       | `60`                                      | Espera entre consultas                                                  |
+| `SUPERVISOR_TIMEOUT_MINUTES`    | `60`                                      | Tiempo máximo del agente por tarea                                      |
+| `SUPERVISOR_CLEANUP_TIME`       | `03:30`                                   | Hora local de la limpieza                                               |
+| `SUPERVISOR_LOG_RETENTION_DAYS` | `30`                                      | Días que se guarda la salida de los agentes                             |
+| `SUPERVISOR_DATA_DIR`           | `~/.local/state/ashlar-supervisor/<slug>` | Worktrees, registros y estado                                           |
 
 El servicio busca los programas en `~/.local/bin`, `/usr/local/bin`, `/usr/bin` y `/bin`. Si usas otra carpeta, por ejemplo la de nvm, añade al archivo una línea `PATH=` con la lista completa.
 
@@ -83,6 +84,14 @@ curl --cacert /ruta/ca.crt https://api.homelab.internal:8443/api/v1/me   # 401 i
 ```
 
 El supervisor no arranca con una dirección `http://` ni con `NODE_TLS_REJECT_UNAUTHORIZED=0`.
+
+## Respuesta del agente
+
+Con `SUPERVISOR_REPORT=true`, el supervisor publica en la tarea la respuesta final del agente, con el nombre de la CLI, tanto si termina bien como si falla. Si falla, va en el mismo comentario que el motivo. Si pasa de 20.000 caracteres, se recorta por el centro.
+
+Para obtenerla, lanza Claude Code y Antigravity con `--output-format json`, así que su salida en `logs/` también es JSON. Además, da por fallida la tarea si la CLI informa de un error o si Antigravity se detiene por una acción no autorizada, aunque el código de salida sea 0. De Hermes publica toda la salida estándar.
+
+La respuesta puede incluir fragmentos de código o de archivos: la verá cualquiera con acceso al tablero.
 
 ## Permisos
 
@@ -168,7 +177,7 @@ echo 'Crea hola.txt y haz commit' | hermes chat -Q --oneshot --query-file - | ca
 git log --stat -1
 ```
 
-Debe terminar solo, con el commit hecho. Hay [informes](https://github.com/google-antigravity/antigravity-cli/issues/76) de versiones de `agy` que se cuelgan o no muestran nada sin una terminal. Por eso el supervisor se guía por el código de salida y los commits, no por el texto.
+Debe terminar solo, con el commit hecho. Hay [informes](https://github.com/google-antigravity/antigravity-cli/issues/76) de versiones de `agy` que se cuelgan o no muestran nada sin una terminal. Por eso el supervisor se guía por el código de salida y los commits, no por el texto. Con `SUPERVISOR_REPORT=true` tiene en cuenta también los errores que la CLI declara en su JSON.
 
 ## Problemas frecuentes
 

@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AshlarClient } from '@ashlar/mcp';
@@ -129,6 +129,88 @@ describe('failures block the task, with a comment and still assigned', () => {
     await loop(t.deps);
     expect(task.status.category).toBe('blocked');
     expect(t.server.comments[0]!.body).toContain('se detuvo');
+  });
+});
+
+describe('the answer of the agent', () => {
+  const claude = (result: string, changes = {}) =>
+    `console.log(${JSON.stringify(
+      JSON.stringify({ type: 'result', is_error: false, result, session_id: 's-1', ...changes }),
+    )});`;
+  const work = `require('fs').writeFileSync('new.txt', 'x');`;
+  function reporting(script: string) {
+    const t = setup();
+    t.deps.config.report = true;
+    t.agent.script = script;
+    return { ...t, task: t.server.addTask('WEB-1', 'Añadir búsqueda') };
+  }
+
+  it('is not published by default', async () => {
+    const t = reporting(work + claude('Hecho'));
+    t.deps.config.report = false;
+    await step(t.deps);
+    expect(t.server.comments).toEqual([]);
+  });
+
+  it('is a comment when it goes well, and stays in the log', async () => {
+    const t = reporting(work + `console.error('aviso');` + claude('He añadido la búsqueda'));
+    await step(t.deps);
+    expect(t.task.status.category).toBe('review');
+    expect(t.server.comments).toEqual([
+      { key: 'WEB-1', body: '**Respuesta de Claude Code:**\n\nHe añadido la búsqueda' },
+    ]);
+    expect(t.events).toContainEqual(
+      expect.objectContaining({ event: 'agent_finished', session: 's-1' }),
+    );
+    const [name, ...others] = readdirSync(t.store.logs);
+    expect(others).toEqual([]);
+    const text = readFileSync(join(t.store.logs, name!), 'utf8');
+    expect(text).toContain('aviso');
+    expect(text).toContain('He añadido la búsqueda');
+  });
+
+  it.each([
+    ['no changes', claude('¿Qué filtros quieres?'), 'sin hacer cambios'],
+    ['exit code', `${claude('¿Qué filtros quieres?')} process.exitCode = 3`, 'código 3'],
+    ['error in the JSON', work + claude('¿Qué filtros quieres?', { is_error: true }), 'un error'],
+  ])('goes with the reason of the failure: %s', async (_name, script, reason) => {
+    const t = reporting(script);
+    await step(t.deps);
+    expect(t.task.status.category).toBe('blocked');
+    expect(t.server.comments).toHaveLength(1);
+    expect(t.server.comments[0]!.body).toContain(reason);
+    expect(t.server.comments[0]!.body).toContain('¿Qué filtros quieres?');
+  });
+
+  it('is published once although the publication is repeated', async () => {
+    const t = reporting(work + claude('Hecho'));
+    t.deps.openPullRequest = () => Promise.reject(new Error('gh'));
+    for (let attempt = 1; attempt < 5; attempt++) await expect(step(t.deps)).rejects.toThrow();
+    await step(t.deps);
+    expect(t.task.status.category).toBe('blocked');
+    expect(t.server.comments.filter(({ body }) => body.includes('Hecho'))).toHaveLength(1);
+  });
+
+  it('does not hide that the service stopped before starting the agent', async () => {
+    const t = reporting(work);
+    const command = t.deps.command;
+    t.deps.command = (prompt) => {
+      t.stop.abort();
+      return command(prompt);
+    };
+    await step(t.deps);
+    expect(t.server.comments[0]!.body).toContain('se detuvo');
+  });
+
+  it('survives an outage before it is published', async () => {
+    const t = reporting(work + claude('Hecho'));
+    t.server.failures = [{ match: /POST .*comments/, status: 503 }];
+    await expect(step(t.deps)).rejects.toThrow();
+    t.server.failures = [];
+    await step(t.deps);
+    expect(t.server.comments).toHaveLength(1);
+    expect(t.agent.prompts).toHaveLength(1);
+    expect(t.task.status.category).toBe('review');
   });
 });
 
