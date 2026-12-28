@@ -2,8 +2,10 @@ import { isLost } from './api.ts';
 import type { Deps } from './deps.ts';
 import { forbiddenReason } from './forbidden.ts';
 import * as git from './git.ts';
+import type { AgentRun } from './launch.ts';
 import { messageOf } from './log.ts';
-import { EVERY_TASK, type TaskState } from './state.ts';
+import { noQuota } from './output.ts';
+import { EVERY_TASK, type TaskState, type Wait } from './state.ts';
 
 const MAX_PUBLISH_ATTEMPTS = 5;
 
@@ -83,7 +85,7 @@ export async function giveBack(deps: Deps, state: TaskState, reason: string): Pr
   const returning: TaskState = { ...state, phase: 'returning', reason };
   deps.store.save(returning);
   deps.log('error', 'task_failed', { task: state.task, reason });
-  deps.store.clearWaits(state.task);
+  deps.store.clearWaits(state.task, EVERY_TASK);
   const kept = `El trabajo sin publicar, si lo hay, sigue en \`${state.worktree}\`.`;
   const parts = [`No he podido terminar la tarea. ${reason}`, kept];
   if (state.report && !state.reported) parts.push(state.report);
@@ -92,25 +94,30 @@ export async function giveBack(deps: Deps, state: TaskState, reason: string): Pr
 
 const MAX_WAIT_MS = 24 * 3_600_000;
 
+/** Waits before the next attempt, twice as long after each failure in a row. */
+export function extendWait({ config, store }: Deps, key: string): Wait {
+  const { waits } = store;
+  const failures = (waits[key]?.failures ?? 0) + 1;
+  const time = Math.min(config.quotaWaitMs * 2 ** (failures - 1), MAX_WAIT_MS);
+  const wait = { until: Date.now() + time, failures };
+  store.waits = { ...waits, [key]: wait };
+  return wait;
+}
+
 /** Nobody can go on for now: the task returns to "to do", still assigned, and waits. */
 export async function postpone(
   deps: Deps,
   state: TaskState,
-  { failure, quota }: { failure: string | null; quota: boolean },
+  { failure, quota, auth, cli }: AgentRun,
 ): Promise<void> {
   const { config, store, log } = deps;
-  const { waits } = store;
-  const extend = (key: string) => {
-    const failures = (waits[key]?.failures ?? 0) + 1;
-    const wait = Math.min(config.quotaWaitMs * 2 ** (failures - 1), MAX_WAIT_MS);
-    waits[key] = { until: Date.now() + wait, failures };
-    return waits[key];
-  };
-  const { until, failures } = extend(state.task);
+  const { until: own, failures } = extendWait(deps, state.task);
   // The other tasks may still work if Antigravity failed for another reason.
-  if (quota) extend(EVERY_TASK);
-  store.waits = waits;
-  const reason = `Claude Code se ha quedado sin cuota y Antigravity no ha podido continuar: ${failure}`;
+  const until = quota || auth ? Math.max(own, extendWait(deps, EVERY_TASK).until) : own;
+  const reason =
+    cli === config.cli
+      ? failure!
+      : `${noQuota(config.cli)} Antigravity no ha podido continuar: ${failure}`;
   log('warn', 'task_postponed', { task: state.task, reason, until: new Date(until).toISOString() });
   // One comment is enough, however many times it is tried.
   const postponing: TaskState = {
@@ -125,8 +132,8 @@ export async function postpone(
 
 export async function finishPostponing(deps: Deps, state: TaskState): Promise<void> {
   const comment =
-    `Tarea aplazada. ${state.reason}\n\nVuelve a «Por hacer» y la reintentaré más tarde, sin que ` +
-    `tengas que hacer nada. El trabajo sigue en \`${state.worktree}\`.`;
+    `Tarea aplazada. ${state.reason}\n\nVuelve a «Por hacer» y la reintentaré más tarde: no hace ` +
+    `falta que la muevas. El trabajo sigue en \`${state.worktree}\`.`;
   await handBack(deps, state, comment, 'postpone');
 }
 

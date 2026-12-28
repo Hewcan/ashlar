@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { buildFixPrompt, buildPrompt, TAKE_OVER_PROMPT_BYTES } from './agents.ts';
 import { isLost } from './api.ts';
 import type { Deps } from './deps.ts';
-import { giveBack, postpone, publish, publishReport } from './finish.ts';
+import { extendWait, giveBack, postpone, publish, publishReport } from './finish.ts';
 import * as git from './git.ts';
 import {
   type AgentRun,
@@ -16,8 +16,9 @@ import {
   withLog,
 } from './launch.ts';
 import { messageOf } from './log.ts';
+import { isAuthMessage, isQuotaMessage, noQuota, noSession } from './output.ts';
 import { buildReview, formatVerdict, isApproved, parseReview, type Verdict } from './review.ts';
-import type { TaskState } from './state.ts';
+import { EVERY_TASK, type TaskState } from './state.ts';
 
 const MAX_REVIEW_ATTEMPTS = 2;
 
@@ -31,6 +32,8 @@ const PARTLY_INDEPENDENT =
 /** The work is committed: it goes to the review or, without one, to the pull request. */
 export async function deliver(deps: Deps, state: TaskState, run: AgentRun): Promise<void> {
   const { config, store } = deps;
+  // The agent works again: a later failure, also of the reviewer, is the first one in a row.
+  store.clearWaits(state.task, EVERY_TASK);
   const report = answerOf(deps, run);
   if (config.review && run.cli !== 'antigravity') {
     const next: TaskState = {
@@ -69,6 +72,7 @@ export async function review(deps: Deps, pending: TaskState): Promise<void> {
   const tip = await git.localTip(state.repo, state.branch);
   const outcome = await askReviewer(deps, state, task);
   if (outcome === 'aborted') return; // The state is saved: it goes on after the restart.
+  if ('unavailable' in outcome) return pauseReview(deps, state, outcome.unavailable);
   if ('failure' in outcome) {
     const reviewFailures = (state.reviewFailures ?? 0) + 1;
     log('warn', 'review_failed', { task: state.task, reason: outcome.failure, reviewFailures });
@@ -81,6 +85,7 @@ export async function review(deps: Deps, pending: TaskState): Promise<void> {
     return review(deps, again);
   }
 
+  store.clearWaits(EVERY_TASK);
   const round = state.round ?? 0;
   const { verdict } = outcome;
   const text = formatVerdict(verdict, round + 1);
@@ -110,8 +115,23 @@ export async function review(deps: Deps, pending: TaskState): Promise<void> {
   await fix(deps, next);
 }
 
+/** The committed work is kept, and the whole queue waits: every task needs the reviewer. */
+async function pauseReview(deps: Deps, state: TaskState, reason: string): Promise<void> {
+  const { until } = extendWait(deps, EVERY_TASK);
+  const { task } = state;
+  deps.log('warn', 'review_postponed', { task, reason, until: new Date(until).toISOString() });
+  const report = `Revisión aplazada. ${reason}\n\nEl trabajo está hecho y se revisará más tarde.`;
+  // One comment is enough, however many times it is tried.
+  if (state.report === report) return;
+  const next: TaskState = { ...state, report, reported: false };
+  deps.store.save(next);
+  await publishReport(deps, next);
+}
+
 type Outcome =
   | 'aborted'
+  /** The reviewer has no quota or no session. */
+  | { unavailable: string }
   | { verdict: Verdict }
   /** `final`: trying again would give the same result. */
   | { failure: string; final?: boolean; logFile?: string };
@@ -141,7 +161,7 @@ async function askReviewer(deps: Deps, state: TaskState, task: Task): Promise<Ou
     timeoutMs,
   }).catch((error: unknown) => messageOf(error));
   if (typeof run === 'string') return { failure: run };
-  const { result, stdout, logFile } = run;
+  const { result, stdout, stderr, logFile } = run;
   if (result.status === 'aborted') return 'aborted';
   if (result.status === 'timeout') {
     return { failure: `superó el tiempo máximo de ${timeoutMs / 60_000} minutos`, logFile };
@@ -151,7 +171,13 @@ async function askReviewer(deps: Deps, state: TaskState, task: Task): Promise<Ou
     if (result.code !== 0) throw new Error(`terminó con el código ${result.code}`);
     return { verdict };
   } catch (error) {
-    return { failure: messageOf(error), logFile };
+    const failure = messageOf(error);
+    // Only what the CLI says: the events of the model are JSON, and can talk about quotas too.
+    const plain = (stdout ?? '').split('\n').filter((line) => !line.startsWith('{'));
+    const message = [...plain, stderr, failure].join('\n').slice(-4_000);
+    if (isQuotaMessage('antigravity', message)) return { unavailable: noQuota('antigravity') };
+    if (isAuthMessage('antigravity', message)) return { unavailable: noSession('antigravity') };
+    return { failure, logFile };
   }
 }
 
@@ -168,7 +194,7 @@ export async function fix(deps: Deps, pending: TaskState): Promise<void> {
     const { sessionId } = state;
     if (sessionId) run = await launch(deps, state, buildFixPrompt(requests), { sessionId });
     // The session may no longer exist. The worktree does.
-    if (!run || (run.failure && run.status === 'exited' && !run.quota)) {
+    if (!run || (run.failure && run.status === 'exited' && !run.postpone)) {
       if (run) deps.log('warn', 'session_not_resumed', { task: state.task, reason: run.failure });
       const whole = buildPrompt(task, await deps.api.comments(state.task), state.branch);
       run = await launch(deps, state, buildFixPrompt(requests, whole));
