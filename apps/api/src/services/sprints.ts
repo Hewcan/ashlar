@@ -1,5 +1,5 @@
 import type { Sprint, SprintSummary } from '@ashlar/shared';
-import { and, asc, desc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { Db, Executor, Tx } from '../db/client.ts';
 import { activity, agents, boards, sprints, statuses, tasks } from '../db/schema.ts';
 import type { Principal } from '../lib/access.ts';
@@ -99,40 +99,51 @@ async function close(tx: Tx, active: SprintRow, now: Date): Promise<SprintRow> {
   return closed!;
 }
 
-const unfinishedOf = (tx: Tx, sprintId: string) =>
+/** Backlog tasks are left out: `adoptTasks` takes them out of any sprint. */
+const unfinishedInClosed = (tx: Tx, boardId: string) =>
   tx
-    .select({ task: tasks, status: statuses })
+    .select({ task: tasks, status: statuses, sprint: sprints.name })
     .from(tasks)
     .innerJoin(statuses, eq(statuses.id, tasks.statusId))
-    .where(and(eq(tasks.sprintId, sprintId), ne(statuses.category, 'done')));
+    .innerJoin(sprints, eq(sprints.id, tasks.sprintId))
+    .where(
+      and(
+        eq(sprints.boardId, boardId),
+        eq(sprints.status, 'closed'),
+        notInArray(statuses.category, ['backlog', 'done']),
+      ),
+    );
 
-/** Unfinished work follows the policy of the board. Each task keeps a trace in its history. */
-async function carryOver(tx: Tx, board: BoardRow, closed: SprintRow, next: SprintRow) {
-  const unfinished = await unfinishedOf(tx, closed.id);
+/**
+ * Unfinished work follows the policy of the board. Each task keeps a trace in its history.
+ * Looks at every closed sprint, because switching sprints off closes one without a next.
+ */
+async function carryOver(tx: Tx, board: BoardRow, next: SprintRow) {
+  const unfinished = await unfinishedInClosed(tx, board.id);
   if (unfinished.length === 0) return;
   if (board.sprintCarryover === 'next_sprint') {
     const ids = unfinished.map(({ task }) => task.id);
     // `updatedAt` stays as it was: nobody has worked on these tasks.
     await tx.update(tasks).set({ sprintId: next.id }).where(inArray(tasks.id, ids));
     await tx.insert(activity).values(
-      ids.map((taskId) => ({
-        taskId,
+      unfinished.map(({ task, sprint }) => ({
+        taskId: task.id,
         actor: SYSTEM.actor,
         action: 'moved' as const,
-        changes: [{ field: 'sprint', from: closed.name, to: next.name }],
+        changes: [{ field: 'sprint', from: sprint, to: next.name }],
       })),
     );
     return;
   }
   const backlog = (await boardStatuses(tx, board.id)).find((s) => s.category === 'backlog')!;
-  for (const { task, status } of unfinished) {
+  for (const { task, status, sprint } of unfinished) {
     await applyChange(tx, SYSTEM, {
       task,
       action: 'moved',
       patch: { sprintId: null, statusId: backlog.id, doneAt: null },
       changes: [
         { field: 'status', from: status.name, to: backlog.name },
-        { field: 'sprint', from: closed.name, to: null },
+        { field: 'sprint', from: sprint, to: null },
       ],
       transition: { from: status, to: backlog },
     });
@@ -234,9 +245,9 @@ export async function syncSprints(tx: Tx, boardId: string, now = new Date()): Pr
   } else {
     const closed = active && (await close(tx, active, now));
     current = await start(tx, board, planned, now);
+    await carryOver(tx, board, current);
     if (closed) {
       const { tasks: all, ...totals } = closed.summary!;
-      await carryOver(tx, board, closed, current);
       await emit(tx, SYSTEM, {
         type: 'sprint.closed',
         boardId,

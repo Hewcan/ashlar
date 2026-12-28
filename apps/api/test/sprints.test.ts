@@ -118,6 +118,47 @@ describe('sprint membership', () => {
     expect((await b.get(task)).sprint.status).toBe('active');
   });
 
+  it.each(['next_sprint', 'backlog'])(
+    'frees unfinished tasks when switched on in another week (%s)',
+    async (sprintCarryover) => {
+      const b = await setup({ sprintCarryover });
+      const [first] = await b.list();
+      const pending = await b.create({ status: 'En curso' });
+      const done = await b.create({ status: 'Finalizado' });
+      const shelved = await b.create({ status: 'Por hacer' });
+      await admin.patch(`/boards/${b.key}`, { sprintsEnabled: false });
+      await admin.post(`/tasks/${shelved.key}/move`, { status: 'Backlog' });
+      // Same as waiting a week before switching them on.
+      const weekBefore = (iso: string) => new Date(+new Date(iso) - 7 * DAY);
+      await db
+        .update(sprints)
+        .set({
+          name: 'Old',
+          startsAt: weekBefore(first.startsAt),
+          endsAt: weekBefore(first.endsAt),
+        })
+        .where(eq(sprints.id, first.id));
+      await admin.patch(`/boards/${b.key}`, { sprintsEnabled: true });
+
+      const [active] = await b.list();
+      expect(active.id).not.toBe(first.id);
+      const toBacklog = sprintCarryover === 'backlog';
+      expect(await b.get(pending)).toMatchObject(
+        toBacklog
+          ? { sprint: null, status: { name: 'Backlog' } }
+          : { sprint: { id: active.id }, status: { name: 'En curso' } },
+      );
+      const history = (await admin.get(`/tasks/${pending.key}/activity`)).body;
+      expect(history[0].changes).toContainEqual({
+        field: 'sprint',
+        from: 'Old',
+        to: toBacklog ? null : active.name,
+      });
+      expect((await b.get(done)).sprint.id).toBe(first.id);
+      expect(await b.get(shelved)).toMatchObject({ sprint: null, status: { name: 'Backlog' } });
+    },
+  );
+
   it('applies schedule changes to the open sprints', async () => {
     const b = await setup();
     await admin.patch(`/boards/${b.key}`, { sprintStartTime: '06:00', timezone: 'UTC' });
