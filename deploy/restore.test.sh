@@ -53,6 +53,7 @@ if bash restore.sh "$unmigratable" --yes; then fail 'a dump that cannot be migra
 check current
 
 # The swap fails with the API already stopped: it must start again.
+# shellcheck disable=SC2329 # Invoked indirectly, by the script under test.
 docker() {
   if [[ $* == *--single-transaction* ]]; then return 1; fi
   command docker "$@"
