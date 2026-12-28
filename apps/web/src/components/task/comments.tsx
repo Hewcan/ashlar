@@ -16,7 +16,7 @@ function CommentForm({
   initial = '',
   pending,
   onSubmit,
-  onCancel,
+  onClose,
 }: {
   draftKey: string;
   label: string;
@@ -24,19 +24,24 @@ function CommentForm({
   initial?: string;
   pending: boolean;
   onSubmit: (body: string) => Promise<unknown>;
-  onCancel?: () => void;
+  /** Only when editing: the form for new comments is always there. */
+  onClose?: () => void;
 }) {
-  const { value: body, edit, discard } = useDraft(draftKey, initial);
+  const { value: body, edit, discard, sent } = useDraft(draftKey, initial);
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (!body.trim()) return;
     // Not a mutate() callback: those are skipped if the form disappears meanwhile.
-    if (body.trim()) onSubmit(body).then(discard, () => {});
+    onSubmit(body).then(
+      () => sent(body, onClose ? body : '') && onClose?.(),
+      () => {},
+    );
   }
 
   function cancel() {
     discard();
-    onCancel?.();
+    onClose?.();
   }
 
   return (
@@ -53,7 +58,7 @@ function CommentForm({
         <Button type="submit" variant="primary" disabled={pending || !body.trim()}>
           {submitLabel}
         </Button>
-        {onCancel && <Button onClick={cancel}>Cancelar</Button>}
+        {onClose && <Button onClick={cancel}>Cancelar</Button>}
       </div>
     </form>
   );
@@ -83,11 +88,13 @@ export function Comments({ taskKey, board }: { taskKey: string; board: string })
                 submitLabel="Guardar"
                 initial={comment.body}
                 pending={write.isPending}
-                onCancel={() => setEditing(undefined)}
+                onClose={() => setEditing(undefined)}
                 onSubmit={(body) =>
-                  write
-                    .mutateAsync({ path: `${path}/${comment.id}`, method: 'PATCH', body: { body } })
-                    .then(() => setEditing(undefined))
+                  write.mutateAsync({
+                    path: `${path}/${comment.id}`,
+                    method: 'PATCH',
+                    body: { body },
+                  })
                 }
               />
             ) : (

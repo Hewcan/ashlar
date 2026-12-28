@@ -24,7 +24,7 @@ function ChangedNotice({ current }: { current: string }) {
 }
 
 export function TitleField({ task, update }: { task: Task; update: UpdateTask }) {
-  const { value, dirty, changedElsewhere, edit, discard } = useDraft(
+  const { value, dirty, changedElsewhere, edit, discard, sent } = useDraft(
     `title:${task.key}`,
     task.title,
   );
@@ -33,7 +33,12 @@ export function TitleField({ task, update }: { task: Task; update: UpdateTask })
     event.preventDefault();
     const title = value.trim();
     // Not a mutate() callback: those are skipped if the dialog closes meanwhile.
-    if (dirty && title) update.mutateAsync({ title }).then(discard, () => {});
+    if (dirty && title) {
+      update.mutateAsync({ title }).then(
+        () => sent(value, title),
+        () => {},
+      );
+    }
   }
 
   return (
@@ -60,7 +65,7 @@ export function TitleField({ task, update }: { task: Task; update: UpdateTask })
 }
 
 export function DescriptionSection({ task, update }: { task: Task; update: UpdateTask }) {
-  const { value, dirty, changedElsewhere, edit, discard } = useDraft(
+  const { value, dirty, changedElsewhere, edit, discard, sent } = useDraft(
     `description:${task.key}`,
     task.description,
   );
@@ -74,8 +79,11 @@ export function DescriptionSection({ task, update }: { task: Task; update: Updat
 
   function save(event: FormEvent) {
     event.preventDefault();
-    if (dirty) update.mutateAsync({ description: value }).then(stop, () => {});
-    else stop();
+    if (!dirty) return stop();
+    update.mutateAsync({ description: value }).then(
+      () => sent(value, value) && setOpened(false),
+      () => {},
+    );
   }
 
   return (
@@ -96,7 +104,11 @@ export function DescriptionSection({ task, update }: { task: Task; update: Updat
             ref={focusOnMount}
             maxLength={100_000}
             value={value}
-            onChange={(event) => edit(event.target.value)}
+            onChange={(event) => {
+              // A restored draft may stop being one: the editor must stay open.
+              setOpened(true);
+              edit(event.target.value);
+            }}
           />
           {changedElsewhere && <ChangedNotice current={task.description} />}
           <div className="flex gap-2">

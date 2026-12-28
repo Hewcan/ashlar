@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TaskDialog } from '../src/components/task/task-dialog.tsx';
+import { clearDrafts } from '../src/lib/drafts.ts';
 import { makeTask, statuses } from './fixtures.ts';
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => () => {} }));
@@ -16,8 +17,11 @@ const comment = {
 };
 const board = { key: 'WEB', name: 'Web', statuses, labels: [], sprintsEnabled: false };
 let respondToPost: ((response: Response) => void) | undefined;
+let description: string;
 
 beforeEach(() => {
+  respondToPost = undefined;
+  description = 'Original';
   // jsdom does not implement modal dialogs.
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
@@ -31,9 +35,7 @@ beforeEach(() => {
     }
     const task = /\/tasks\/([^/]+)$/.exec(url)?.[1];
     if (task) {
-      return Promise.resolve(
-        Response.json({ ...makeTask(task), description: 'Original', createdBy: author }),
-      );
+      return Promise.resolve(Response.json({ ...makeTask(task), description, createdBy: author }));
     }
     if (url.endsWith('/comments')) return Promise.resolve(Response.json([comment]));
     return Promise.resolve(Response.json(url.includes('/boards/') ? board : []));
@@ -42,6 +44,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearDrafts();
   vi.unstubAllGlobals();
 });
 
@@ -84,6 +87,41 @@ it('keeps the drafts of a task after changing tab and closing it', async () => {
 
   fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
   expect((await field('Título')).value).toBe('Tarea WEB-1');
+});
+
+async function draftDescription() {
+  const first = open('WEB-1');
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Editar' }))[0]!);
+  await type('Descripción en Markdown', 'A medias');
+  first.unmount();
+}
+
+it('keeps the description editor open when a restored draft is reverted', async () => {
+  await draftDescription();
+  open('WEB-1');
+  await type('Descripción en Markdown', 'Original');
+  expect(screen.getByLabelText<HTMLInputElement>('Descripción en Markdown').value).toBe('Original');
+});
+
+it('lets the user restore the text they started from after somebody else changed it', async () => {
+  await draftDescription();
+  description = 'De otro';
+  open('WEB-1');
+  await type('Descripción en Markdown', 'Original');
+  expect(screen.getByLabelText<HTMLInputElement>('Descripción en Markdown').value).toBe('Original');
+  expect(screen.getByText(/ha cambiado mientras lo editabas/)).toBeTruthy();
+});
+
+it('keeps what is written while the previous comment is being sent', async () => {
+  open('WEB-1');
+  await type('Nuevo comentario', 'Enviado');
+  const send = screen.getByRole<HTMLButtonElement>('button', { name: 'Comentar' });
+  fireEvent.click(send);
+  await waitFor(() => expect(respondToPost).toBeDefined());
+  await type('Nuevo comentario', 'Otro a medias');
+  await act(async () => respondToPost!(Response.json(comment, { status: 201 })));
+  await waitFor(() => expect(send.disabled).toBe(false));
+  expect((await field('Nuevo comentario')).value).toBe('Otro a medias');
 });
 
 it('forgets a comment that finishes sending after closing the task', async () => {
