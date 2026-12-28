@@ -56,6 +56,7 @@ const envSchema = z.object({
         if (problem) context.addIssue({ code: 'custom', message: `"${command}": ${problem}` });
       }
     }),
+  SUPERVISOR_REPORT: z.enum(['true', 'false']).default('false'),
   SUPERVISOR_POLL_SECONDS: z.coerce.number().int().min(5).max(3600).default(60),
   SUPERVISOR_TIMEOUT_MINUTES: minutes(60, 24 * 60),
   SUPERVISOR_CLEANUP_TIME: z
@@ -80,6 +81,8 @@ export interface Config {
   extraArgs: string[];
   skipPermissions: boolean;
   allowedCommands: string[];
+  /** Publish the final answer of the agent as a comment. */
+  report: boolean;
   pollMs: number;
   timeoutMs: number;
   cleanupTime: string;
@@ -116,6 +119,7 @@ export function loadConfig(source: NodeJS.ProcessEnv): Config {
     extraArgs: list(env.SUPERVISOR_CLI_ARGS, /\s+/),
     skipPermissions: env.SUPERVISOR_SKIP_PERMISSIONS === 'true',
     allowedCommands: env.SUPERVISOR_ALLOWED_COMMANDS,
+    report: env.SUPERVISOR_REPORT === 'true',
     pollMs: env.SUPERVISOR_POLL_SECONDS * 1000,
     timeoutMs: env.SUPERVISOR_TIMEOUT_MINUTES * 60_000,
     cleanupTime: env.SUPERVISOR_CLEANUP_TIME,

@@ -13,6 +13,8 @@ export interface AgentCommand {
 /** Non-interactive command line of each CLI. */
 export function agentCommand(config: Config, prompt: string): AgentCommand {
   const { bin: file, extraArgs, skipPermissions } = config;
+  // JSON separates the final answer from the rest. Without a report, the log stays readable.
+  const format = config.report ? ['--output-format', 'json'] : [];
   switch (config.cli) {
     case 'claude': {
       const allowed = config.allowedCommands.flatMap((item) => [
@@ -27,11 +29,12 @@ export function agentCommand(config: Config, prompt: string): AgentCommand {
             ...(allowed.length ? ['--allowedTools', ...allowed] : []),
           ];
       const denied = ['--disallowedTools', 'Bash(git push)', 'Bash(git push *)', 'Bash(gh *)'];
-      return { file, args: ['-p', ...extraArgs, ...permissions, ...denied], input: prompt };
+      const args = ['-p', ...extraArgs, ...format, ...permissions, ...denied];
+      return { file, args, input: prompt };
     }
     case 'antigravity': {
       const permissions = skipPermissions ? ['--dangerously-skip-permissions'] : [];
-      return { file, args: [...extraArgs, ...permissions, '-p', prompt] };
+      return { file, args: [...extraArgs, ...format, ...permissions, '-p', prompt] };
     }
     case 'hermes': {
       const permissions = skipPermissions ? ['--yolo'] : [];
@@ -43,9 +46,33 @@ export function agentCommand(config: Config, prompt: string): AgentCommand {
 
 // Linux limits a single argument to 128 KiB, and Antigravity receives the prompt as one.
 const MAX_PROMPT_BYTES = 100_000;
+/** What the comments can take at least, however long the description is. */
+const MIN_COMMENTS_BYTES = 50_000;
+
+function clip(text: string, bytes: number): string {
+  const buffer = Buffer.from(text);
+  if (buffer.length <= bytes) return text;
+  return `${buffer.subarray(0, bytes).toString()}\n\n[Texto recortado]`;
+}
+
+/** The most recent comments that fit, oldest first: the last ones say what to do now. */
+function recentComments(comments: Comment[], bytes: number): string[] {
+  const kept: string[] = [];
+  let left = bytes;
+  for (const { author, body } of comments.slice(-20).reverse()) {
+    const text = `**${author.name}:**\n${body}`;
+    const size = Buffer.byteLength(text);
+    if (size > left && kept.length) break;
+    kept.unshift(clip(text, left));
+    left -= size;
+    if (left <= 0) break;
+  }
+  if (kept.length < comments.length) kept.unshift('[Hay comentarios anteriores omitidos]');
+  return kept;
+}
 
 export function buildPrompt(task: Task, comments: Comment[], branch: string): string {
-  const parts = [
+  const request = [
     `Trabaja en la tarea ${task.key} de este repositorio, sin supervisión y hasta terminarla.`,
     `Estás en un git worktree propio, en la rama ${branch}. No cambies de rama.`,
     'Haz commit de tu trabajo. No hagas push, no abras ni fusiones pull requests y no cambies ' +
@@ -53,14 +80,16 @@ export function buildPrompt(task: Task, comments: Comment[], branch: string): st
     'Si no puedes completarla, explica el motivo y termina sin hacer commit.',
     `# ${task.title}`,
     task.description,
-  ];
-  if (comments.length) {
-    parts.push('# Comentarios, del más antiguo al más reciente');
-    for (const { author, body } of comments.slice(-20)) parts.push(`**${author.name}:**\n${body}`);
-  }
-  const prompt = Buffer.from(parts.filter(Boolean).join('\n\n'));
-  if (prompt.length <= MAX_PROMPT_BYTES) return prompt.toString();
-  return `${prompt.subarray(0, MAX_PROMPT_BYTES).toString()}\n\n[Texto recortado]`;
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  if (!comments.length) return clip(request, MAX_PROMPT_BYTES);
+  const room = Math.max(MAX_PROMPT_BYTES - Buffer.byteLength(request), MIN_COMMENTS_BYTES);
+  return [
+    clip(request, MAX_PROMPT_BYTES - room),
+    '# Comentarios, del más antiguo al más reciente',
+    ...recentComments(comments, room),
+  ].join('\n\n');
 }
 
 /**
@@ -88,6 +117,8 @@ export interface RunOptions {
   cwd: string;
   env: NodeJS.ProcessEnv;
   logFile: string;
+  /** Receives the standard output. By default it goes to the log, with the errors. */
+  outputFile?: string;
   timeoutMs: number;
   signal: AbortSignal;
   killAfterMs?: number;
@@ -97,19 +128,21 @@ export type RunResult =
 
 /** Runs the agent in its own process group, so that nothing it starts outlives it. */
 export function runAgent(command: AgentCommand, options: RunOptions): Promise<RunResult> {
-  const { cwd, env, logFile, timeoutMs, signal, killAfterMs = 30_000 } = options;
+  const { cwd, env, logFile, outputFile, timeoutMs, signal, killAfterMs = 30_000 } = options;
   if (signal.aborted) return Promise.resolve({ status: 'aborted' });
   if (env.GH_CONFIG_DIR) mkdirSync(env.GH_CONFIG_DIR, { recursive: true });
-  const output = openSync(logFile, 'a', 0o600);
+  const log = openSync(logFile, 'a', 0o600);
+  const output = outputFile ? openSync(outputFile, 'w', 0o600) : log;
   return new Promise((resolve, reject) => {
     const child = spawn(command.file, command.args, {
       cwd,
       env,
       detached: true,
       windowsHide: true,
-      stdio: [command.input === undefined ? 'ignore' : 'pipe', output, output],
+      stdio: [command.input === undefined ? 'ignore' : 'pipe', output, log],
     });
-    closeSync(output);
+    closeSync(log);
+    if (output !== log) closeSync(output);
 
     const kill = (name: NodeJS.Signals) => {
       if (!child.pid) return;

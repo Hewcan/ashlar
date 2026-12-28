@@ -13,6 +13,7 @@ describe('configuration', () => {
   it('is restrictive by default', () => {
     expect(load({ SUPERVISOR_ALLOWED_COMMANDS: '' })).toMatchObject({
       skipPermissions: false,
+      report: false,
       allowedCommands: ['git status', 'git diff', 'git log', 'git add', 'git commit'],
       timeoutMs: 3_600_000,
       bin: 'claude',

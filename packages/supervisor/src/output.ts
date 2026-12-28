@@ -1,0 +1,85 @@
+import { z } from 'zod';
+import type { AgentCli } from './config.ts';
+import { redact } from './log.ts';
+
+const CLI_NAMES: Record<AgentCli, string> = {
+  claude: 'Claude Code',
+  antigravity: 'Antigravity',
+  hermes: 'Hermes',
+};
+
+export interface AgentOutput {
+  /** Final answer of the agent. Empty if it gave none. */
+  answer: string;
+  sessionId?: string;
+  /** The CLI reported a failure, whatever its exit code was. */
+  error?: string;
+}
+
+const claudeSchema = z.object({
+  type: z.literal('result'),
+  result: z.string().default(''),
+  is_error: z.boolean().default(false),
+  session_id: z.string().optional(),
+});
+
+const antigravitySchema = z.object({
+  status: z.string(),
+  response: z.string().default(''),
+  error: z.string().default(''),
+  conversation_id: z.string().optional(),
+  denied_actions: z.array(z.object({ action: z.string() })).default([]),
+});
+
+/** Reads the standard output of an agent. What is not the expected JSON is kept as plain text. */
+export function parseOutput(cli: AgentCli, stdout: string): AgentOutput {
+  const plain = { answer: stdout.trim() };
+  if (cli === 'hermes') return plain;
+  let json: unknown;
+  try {
+    json = JSON.parse(stdout);
+  } catch {
+    return plain;
+  }
+
+  if (cli === 'claude') {
+    // With --verbose it is the list of all the messages, and the result is the last one.
+    const { data } = claudeSchema.safeParse(Array.isArray(json) ? json.at(-1) : json);
+    if (!data) return plain;
+    return {
+      answer: data.result.trim(),
+      sessionId: data.session_id,
+      ...(data.is_error && { error: 'El agente informó de un error.' }),
+    };
+  }
+
+  const { data } = antigravitySchema.safeParse(json);
+  if (!data) return plain;
+  const output = { answer: data.response.trim(), sessionId: data.conversation_id || undefined };
+  if (data.status !== 'SUCCESS') {
+    const detail = redact(data.error || data.status).slice(0, 1000);
+    return { ...output, error: `El agente informó de un error: ${detail}` };
+  }
+  // It stops at the first action it may not take, and still reports a success.
+  if (!output.answer && data.denied_actions.length) {
+    const actions = [...new Set(data.denied_actions.map(({ action }) => action))].join(', ');
+    return { ...output, error: `El agente se detuvo por una acción no autorizada: ${actions}.` };
+  }
+  return output;
+}
+
+const MAX_ANSWER = 20_000;
+const MAX_ENDING = 5_000;
+
+/** Section of a comment with the answer. Null without one. Keeps the ending: questions go there. */
+export function formatAnswer(cli: AgentCli, answer: string): string | null {
+  // The database rejects NUL characters, and terminal colors are noise.
+  // oxlint-disable-next-line no-control-regex
+  let text = redact(answer.replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').replace(/\0/g, '')).trim();
+  if (!text) return null;
+  if (text.length > MAX_ANSWER) {
+    const start = text.slice(0, MAX_ANSWER - MAX_ENDING);
+    text = `${start}\n\n[Texto recortado]\n\n${text.slice(-MAX_ENDING)}`;
+  }
+  return `**Respuesta de ${CLI_NAMES[cli]}:**\n\n${text}`;
+}

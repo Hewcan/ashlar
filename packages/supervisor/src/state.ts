@@ -18,6 +18,9 @@ export interface TaskState {
   attempts: number;
   reason?: string;
   commented?: boolean;
+  /** Final answer of the agent, ready to publish. */
+  report?: string;
+  reported?: boolean;
 }
 
 export class Store {

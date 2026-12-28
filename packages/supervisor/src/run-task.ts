@@ -1,4 +1,6 @@
 import { PRIORITIES, type TaskSummary } from '@ashlar/shared';
+import { existsSync } from 'node:fs';
+import { appendFile, readFile, rm } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { type AgentCommand, agentEnv, buildPrompt, runAgent } from './agents.ts';
 import { type Api, isLost, isRejected } from './api.ts';
@@ -6,6 +8,7 @@ import type { Config } from './config.ts';
 import * as git from './git.ts';
 import type { PullRequest } from './github.ts';
 import { type Log, messageOf } from './log.ts';
+import { type AgentOutput, formatAnswer, parseOutput } from './output.ts';
 import type { Store, TaskState } from './state.ts';
 
 export interface Deps {
@@ -101,7 +104,9 @@ async function claimAndRun(deps: Deps, state: TaskState): Promise<boolean> {
     store.logs,
     `${state.task}-${new Date().toISOString().replace(/:/g, '')}.log`,
   );
+  const outputFile = config.report ? `${logFile}.out` : undefined;
   let failure: string | null;
+  let report: string | undefined;
   try {
     await git.prepareWorktree(state.repo, state.worktree, state.branch, state.base);
     await api.setBranch(state.task, { branch: state.branch });
@@ -111,16 +116,25 @@ async function claimAndRun(deps: Deps, state: TaskState): Promise<boolean> {
       cwd: state.worktree,
       env: agentEnv(process.env, join(store.dir, 'no-credentials')),
       logFile,
+      outputFile,
       timeoutMs: config.timeoutMs,
       signal: deps.signal,
     });
-    log('info', 'agent_finished', { task: state.task, ...result });
+    const output = outputFile ? await collectOutput(config.cli, outputFile, logFile) : null;
+    report = (output && formatAnswer(config.cli, output.answer)) ?? undefined;
+    log('info', 'agent_finished', {
+      task: state.task,
+      ...result,
+      ...(output?.sessionId && { session: output.sessionId }),
+    });
     if (result.status === 'timeout') {
       failure = `El agente superó el tiempo máximo de ${config.timeoutMs / 60_000} minutos.`;
     } else if (result.status === 'aborted') {
       failure = 'El supervisor se detuvo mientras el agente trabajaba.';
     } else if (result.code !== 0) {
       failure = `El agente terminó con el código ${result.code ?? 'desconocido'}.`;
+    } else if (output?.error) {
+      failure = output.error;
     } else {
       await git.commitPending(state.worktree, state.branch, `${state.task}: ${state.title}`);
       const worked = await git.hasNewWork(state.repo, state.branch, state.base);
@@ -131,18 +145,46 @@ async function claimAndRun(deps: Deps, state: TaskState): Promise<boolean> {
   }
 
   if (failure) {
-    await giveBack(deps, state, `${failure}\n\nSalida del agente: \`${logFile}\``);
+    await giveBack(deps, { ...state, report }, `${failure}\n\nSalida del agente: \`${logFile}\``);
   } else {
-    const ready: TaskState = { ...state, phase: 'publishing' };
+    const ready: TaskState = { ...state, phase: 'publishing', report };
     store.save(ready);
     await publish(deps, ready);
   }
   return true;
 }
 
+/** Reads the standard output of the agent and moves it to its log, which is the file people read. */
+async function collectOutput(
+  cli: Config['cli'],
+  outputFile: string,
+  logFile: string,
+): Promise<AgentOutput> {
+  // Without the file, the supervisor stopped before starting the agent.
+  const stdout = existsSync(outputFile) ? await readFile(outputFile, 'utf8') : '';
+  await appendFile(logFile, stdout);
+  await rm(outputFile, { force: true });
+  return parseOutput(cli, stdout);
+}
+
+/** Publishes the answer of the agent, once. */
+async function publishReport({ api, store, log }: Deps, state: TaskState): Promise<TaskState> {
+  if (!state.report || state.reported) return state;
+  try {
+    await api.comment(state.task, state.report);
+  } catch (error) {
+    if (!isLost(error)) throw error;
+    log('warn', 'task_lost', { task: state.task, reason: messageOf(error) });
+  }
+  const reported = { ...state, reported: true };
+  store.save(reported);
+  return reported;
+}
+
 /** Every step can be repeated, so an interrupted publication starts again from the top. */
-async function publish(deps: Deps, state: TaskState): Promise<void> {
+async function publish(deps: Deps, ready: TaskState): Promise<void> {
   const { api, config, store, log } = deps;
+  const state = await publishReport(deps, ready);
   let prUrl: string;
   try {
     await git.pushBranch(state.repo, state.branch);
@@ -195,7 +237,9 @@ async function giveBack(deps: Deps, state: TaskState, reason: string): Promise<v
     if (task.assignee?.slug === config.agent) {
       if (!returning.commented) {
         const kept = `El trabajo sin publicar, si lo hay, sigue en \`${state.worktree}\`.`;
-        await api.comment(state.task, `No he podido terminar la tarea. ${reason}\n\n${kept}`);
+        const parts = [`No he podido terminar la tarea. ${reason}`, kept];
+        if (state.report && !state.reported) parts.push(state.report);
+        await api.comment(state.task, parts.join('\n\n'));
         store.save({ ...returning, commented: true });
       }
       // If a person already moved it, their decision stands.
