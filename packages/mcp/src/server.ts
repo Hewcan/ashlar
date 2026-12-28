@@ -49,6 +49,8 @@ const brief = (item: TaskSummary) => ({
 
 const detailed = (item: Task) => ({
   ...brief(item),
+  // Not in brief: a fresh version without the description would let a stale one overwrite it.
+  version: item.version,
   description: item.description,
   suggestedBranch: item.suggestedBranch,
   mergeStatus: item.mergeStatus,
@@ -191,8 +193,14 @@ export function buildServer(client: AshlarClient): McpServer {
     'update_task',
     {
       ...writes,
-      description: 'Change fields of a task. Only the ones you send are modified.',
-      inputSchema: taskUpdateSchema.omit({ version: true, status: true }).extend({ task }),
+      description:
+        'Change fields of a task. Only the ones you send are modified. Fails with ' +
+        'version_conflict if the task changed since you read it: call get_task again and ' +
+        'redo your change on top of the current content.',
+      inputSchema: taskUpdateSchema.omit({ status: true }).extend({
+        task,
+        version: z.number().int().describe('As returned by get_task or claim_task'),
+      }),
     },
     async ({ task: key, ...changes }) =>
       respond(detailed(await client.patch<Task>(pathOf(key), changes))),
