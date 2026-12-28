@@ -70,7 +70,8 @@ describe.each([
     expect(claimed).toMatchObject({ assignee: 'claude-code', category: 'in_progress' });
     await call('set_task_branch', { task: created.key, branch: claimed.suggestedBranch });
     await call('comment_task', { task: created.key, body: 'Listo' });
-    await call('update_task', { task: created.key, priority: 'high' });
+    const { version } = JSON.parse((await call('get_task', { task: created.key })).text);
+    await call('update_task', { task: created.key, version, priority: 'high' });
     await call('move_task', { task: created.key, status: 'Por revisar' });
 
     const final = JSON.parse((await call('get_task', { task: created.key })).text);
@@ -95,10 +96,32 @@ describe.each([
     expect(result.isError).toBe(true);
     expect(result.text).toContain('Available: Backlog');
     for (const tool of ['set_task_branch', 'update_task']) {
-      const rejected = await call(tool, { task: created.key, branch: 'refs/heads/main' });
+      const { key: task, version } = created;
+      const rejected = await call(tool, { task, version, branch: 'refs/heads/main' });
       expect(rejected.isError).toBe(true);
       expect(rejected.text).toContain('Invalid git branch name');
     }
+  });
+
+  it('does not overwrite an edit made after the agent read the task', async () => {
+    const { call } = await connect(transport());
+    const { key } = JSON.parse((await call('create_task', { board: 'WEB', title: 'x' })).text);
+    const read = async () => JSON.parse((await call('get_task', { task: key })).text);
+    const { version } = await read();
+    await admin.patch(`/tasks/${key}`, { description: 'De la persona' });
+
+    const stale = await call('update_task', { task: key, version, description: 'Del agente' });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toContain('version_conflict');
+    const unversioned = await call('update_task', { task: key, description: 'Del agente' });
+    expect(unversioned.isError).toBe(true);
+    const current = await read();
+    expect(current.description).toBe('De la persona');
+
+    const args = { task: key, version: current.version, description: 'De ambos' };
+    const updated = JSON.parse((await call('update_task', args)).text);
+    expect(updated.description).toBe('De ambos');
+    expect(updated.version).toBeGreaterThan(current.version);
   });
 });
 

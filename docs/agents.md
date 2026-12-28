@@ -70,6 +70,8 @@ El mismo archivo sirve MCP por HTTP en local con `--http --port 3333`.
 4. `comment_task` para avances y `move_task` a «Por revisar» al terminar.
 5. `release_task` si no la va a acabar.
 
+Para editar una tarea, `update_task` exige la `version` que devolvió `get_task`. Si alguien la ha cambiado entretanto responde `version_conflict`: hay que volver a leerla y rehacer el cambio.
+
 Otras herramientas: `list_sprints` y `get_sprint` para la planificación; `list_branch_cleanup` y `report_branch_cleanup` para las [ramas ya terminadas](branch-cleanup.md).
 
 ## Sin supervisión
