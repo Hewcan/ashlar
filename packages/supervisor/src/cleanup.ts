@@ -3,7 +3,7 @@ import { readdir, rm, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import * as git from './git.ts';
 import { messageOf } from './log.ts';
-import type { Deps } from './run-task.ts';
+import type { Deps } from './deps.ts';
 
 type CleanupDeps = Pick<Deps, 'config' | 'api' | 'store' | 'log'>;
 

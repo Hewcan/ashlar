@@ -246,7 +246,7 @@ describe('the answer of the agent', () => {
       { key: 'WEB-1', body: '**Respuesta de Claude Code:**\n\nHe añadido la búsqueda' },
     ]);
     expect(t.events).toContainEqual(
-      expect.objectContaining({ event: 'agent_finished', session: 's-1' }),
+      expect.objectContaining({ event: 'agent_session', session: 's-1' }),
     );
     const [name, ...others] = readdirSync(t.store.logs);
     expect(others).toEqual([]);

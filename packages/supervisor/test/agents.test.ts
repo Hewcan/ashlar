@@ -41,6 +41,13 @@ it.each(['claude', 'antigravity'] as const)('%s answers in JSON only for a repor
   expect(args[args.indexOf('--output-format') + 1]).toBe('json');
 });
 
+it('continues a session', () => {
+  const args = (cli: 'claude' | 'antigravity') =>
+    agentCommand(testConfig({ cli }), 'x', { sessionId: 's-1' }).args.join(' ');
+  expect(args('claude')).toContain('--resume s-1');
+  expect(args('antigravity')).toContain('--conversation s-1');
+});
+
 describe('read-only', () => {
   it('leaves Claude Code without the tools that write or run', () => {
     const config = testConfig({ skipPermissions: true });

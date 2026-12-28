@@ -90,7 +90,7 @@ export function formatPlan(cli: AgentCli, answer: string, label: string): string
 }
 
 /** Keeps the ending of a long text: questions go there. Null if there is nothing left. */
-function clean(answer: string, max: number): string | null {
+export function clean(answer: string, max: number): string | null {
   // The database rejects NUL characters, and terminal colors are noise.
   // oxlint-disable-next-line no-control-regex
   let text = redact(answer.replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').replace(/\0/g, '')).trim();

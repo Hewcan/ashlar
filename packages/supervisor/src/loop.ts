@@ -2,7 +2,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { cleanupIfDue } from './cleanup.ts';
 import { ConfigError } from './config.ts';
 import { messageOf } from './log.ts';
-import { type Deps, step } from './run-task.ts';
+import type { Deps } from './deps.ts';
+import { step } from './run-task.ts';
 
 const MAX_WAIT_MS = 15 * 60_000;
 
