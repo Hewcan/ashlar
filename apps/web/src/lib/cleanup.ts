@@ -12,5 +12,6 @@ export const REASON_LABELS: Record<CleanupItem['reason'], string> = {
   unmerged: 'No está fusionada: se perderían commits.',
   unmerged_allowed: 'No está fusionada, pero el tablero permite borrarla.',
   default_branch: 'Es la rama por defecto.',
+  invalid_branch: 'El nombre de la rama no es válido.',
   in_use: 'La usa otra tarea sin terminar.',
 };

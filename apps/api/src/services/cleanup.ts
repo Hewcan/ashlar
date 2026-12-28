@@ -1,8 +1,9 @@
-import type {
-  CleanupItem,
-  CleanupResult,
-  cleanupResultInputSchema,
-  MergeStatus,
+import {
+  type CleanupItem,
+  type CleanupResult,
+  type cleanupResultInputSchema,
+  isBranchName,
+  type MergeStatus,
 } from '@ashlar/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm';
 import { DateTime } from 'luxon';
@@ -21,6 +22,9 @@ const SYSTEM: Principal = {
   boards: new Map(),
 };
 
+/** `git push --delete` also resolves `heads/main` and `refs/heads/main` to `main`. */
+const shortName = (branch: string) => branch.replace(/^(refs\/)?heads\//, '');
+
 /** The safest option always wins. Nothing is deleted unless it is known to be merged. */
 function decide(
   board: BoardRow,
@@ -28,7 +32,11 @@ function decide(
   merge: MergeStatus,
   inUse: boolean,
 ): Pick<CleanupItem, 'action' | 'reason'> {
-  if (branch === board.defaultBranch) return { action: 'report_only', reason: 'default_branch' };
+  if (shortName(branch) === shortName(board.defaultBranch)) {
+    return { action: 'report_only', reason: 'default_branch' };
+  }
+  // Saved before the names were validated.
+  if (!isBranchName(branch)) return { action: 'report_only', reason: 'invalid_branch' };
   if (inUse) return { action: 'report_only', reason: 'in_use' };
   if (merge === 'merged') return { action: 'delete', reason: 'merged' };
   if (board.cleanupDeleteUnmerged) return { action: 'delete', reason: 'unmerged_allowed' };

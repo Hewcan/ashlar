@@ -57,6 +57,30 @@ describe('branch cleanup', () => {
     expect(await b.due()).toEqual([]);
   });
 
+  it('never deletes the default branch or an invalid name saved before the validation', async () => {
+    const b = await setup({ cleanupDeleteUnmerged: true });
+    const expected = {
+      main: 'default_branch',
+      'heads/main': 'default_branch',
+      'refs/heads/main': 'default_branch',
+      'refs/heads/x': 'invalid_branch',
+      '--all': 'invalid_branch',
+    };
+    for (const name of Object.keys(expected)) {
+      const number = Number((await b.finished('x', 'merged')).split('-')[1]);
+      await db.execute(sql`update tasks set branch = ${name} where number = ${number}
+        and board_id = (select id from boards where key = ${b.key})`);
+    }
+    for (const defaultBranch of ['main', 'refs/heads/main']) {
+      await db.execute(
+        sql`update boards set default_branch = ${defaultBranch} where key = ${b.key}`,
+      );
+      const items: { branch: string; action: string; reason: string }[] = await b.due();
+      expect(Object.fromEntries(items.map((i) => [i.branch, i.reason]))).toEqual(expected);
+      expect(items.every((i) => i.action === 'report_only')).toBe(true);
+    }
+  });
+
   it('records results and keeps what is not finished', async () => {
     const b = await setup();
     const first = await b.finished('a', 'merged');

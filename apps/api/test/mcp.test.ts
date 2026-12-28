@@ -94,6 +94,11 @@ describe.each([
     const result = await call('move_task', { task: created.key, status: 'Nope' });
     expect(result.isError).toBe(true);
     expect(result.text).toContain('Available: Backlog');
+    for (const tool of ['set_task_branch', 'update_task']) {
+      const rejected = await call(tool, { task: created.key, branch: 'refs/heads/main' });
+      expect(rejected.isError).toBe(true);
+      expect(rejected.text).toContain('Invalid git branch name');
+    }
   });
 });
 
