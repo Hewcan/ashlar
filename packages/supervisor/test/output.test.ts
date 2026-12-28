@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAnswer, parseOutput } from '../src/output.ts';
+import { formatAnswer, isAuthMessage, isQuotaMessage, parseOutput } from '../src/output.ts';
 
 describe('output of each CLI', () => {
   const claude = { type: 'result', is_error: false, result: ' Hecho ', session_id: 's' };
@@ -33,6 +33,28 @@ describe('output of each CLI', () => {
     expect(quota('claude', { ...claude, result: 'usage limit reached' })).toBeUndefined();
     expect(quota('antigravity', { status: 'ERROR', error: 'RESOURCE_EXHAUSTED' })).toBe(true);
     expect(quota('antigravity', { status: 'ERROR', error: 'sin red' })).toBe(false);
+  });
+
+  it('tells apart the lack of a session', () => {
+    const auth = (cli: 'claude' | 'antigravity', json: object) =>
+      parseOutput(cli, JSON.stringify(json)).auth;
+    const failed = { ...claude, is_error: true };
+    expect(auth('claude', { ...failed, result: 'Login expired · Please run /login' })).toBe(true);
+    expect(auth('claude', { ...failed, api_error_status: 401 })).toBe(true);
+    expect(auth('claude', { ...failed, result: 'API Error: 500' })).toBe(false);
+    expect(auth('claude', { ...claude, result: 'Not logged in' })).toBeUndefined();
+    expect(auth('antigravity', { status: 'ERROR', error: 'UNAUTHENTICATED' })).toBe(true);
+    expect(auth('antigravity', { status: 'ERROR', error: 'sin red' })).toBe(false);
+  });
+
+  it.each([
+    [429, isQuotaMessage, '429 Too Many Requests'],
+    [401, isAuthMessage, '401 Unauthorized'],
+  ])('a %i of Antigravity only counts as an HTTP error', (code, matches, line) => {
+    const errors = [`HTTP/1.1 ${code}`, `Error ${code}: x`, `{"code": ${code}}`, `status=${code}`];
+    for (const text of [line, ...errors]) expect(matches('antigravity', text), text).toBe(true);
+    const others = [`at main.go:${code}:7`, `pid ${code}`, `${code} passed`, `Error: a.ts:${code}`];
+    for (const text of others) expect(matches('antigravity', text), text).toBe(false);
   });
 
   it('finds the errors of Antigravity, which may exit with 0', () => {

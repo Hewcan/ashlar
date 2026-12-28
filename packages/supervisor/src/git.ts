@@ -204,6 +204,18 @@ export async function hasNewWork(repo: string, branch: string, base: string): Pr
   return Number(count) > 0;
 }
 
+/** Tip of the branch if it is already pushed as is and has commits that are not in the base. */
+export async function uploadedTip(
+  repo: string,
+  branch: string,
+  base: string,
+): Promise<string | null> {
+  const tip = await localTip(repo, branch);
+  if (!tip || tip !== (await remoteTip(repo, branch))) return null;
+  const count = await git(repo, 'rev-list', '--count', tip, `^${remoteRef(base)}`);
+  return Number(count) > 0 ? tip : null;
+}
+
 /** What the worktree contains, to know whether something changed it. Ignores the ignored files. */
 export async function snapshot(path: string): Promise<string> {
   const parts = [

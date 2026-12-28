@@ -104,7 +104,7 @@ export interface Config {
   /** Antigravity goes on with the task when Claude Code runs out of quota. */
   fallback: boolean;
   fallbackModel?: string;
-  /** First wait when neither can go on. It doubles each time. */
+  /** First wait without quota or without a session. It doubles each time. */
   quotaWaitMs: number;
   pollMs: number;
   timeoutMs: number;

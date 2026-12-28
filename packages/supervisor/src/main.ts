@@ -2,7 +2,7 @@ import { AshlarClient } from '@ashlar/mcp';
 import { agentCommand } from './agents.ts';
 import { Api } from './api.ts';
 import { ConfigError, loadConfig } from './config.ts';
-import { openPullRequest } from './github.ts';
+import { hasPullRequest, openPullRequest } from './github.ts';
 import { consoleLog as log, messageOf } from './log.ts';
 import { loop } from './loop.ts';
 import { reviewCommand } from './review.ts';
@@ -39,6 +39,7 @@ try {
     signal: stop.signal,
     reviewCommand: (message) => reviewCommand(config, message),
     command: (prompt, options) => agentCommand(config, prompt, options),
+    hasPullRequest,
     openPullRequest,
   });
   log('info', 'stopped');

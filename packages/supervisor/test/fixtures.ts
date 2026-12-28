@@ -226,6 +226,7 @@ export function setup() {
       const script = reviewer.scripts.shift() ?? 'process.exit(9)';
       return { file: process.execPath, args: ['-e', script], input: message };
     },
+    hasPullRequest: async (_repo, branch) => pullRequests.some((pr) => pr.branch === branch),
     openPullRequest: async (_repo, pr) => {
       pullRequests.push(pr);
       return `https://github.com/x/y/pull/${pullRequests.length}`;

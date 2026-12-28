@@ -10,6 +10,7 @@ import {
   handleFailure,
   postpone,
   publish,
+  publishReport,
 } from './finish.ts';
 import * as git from './git.ts';
 import { type AgentRun, answerOf, commitWork, launch, withFallback, withLog } from './launch.ts';
@@ -33,6 +34,10 @@ export async function step(deps: Deps): Promise<boolean> {
 
 async function advance(deps: Deps, pending: TaskState | null): Promise<boolean> {
   if (!pending) return takeNext(deps);
+  if (pending.phase === 'reviewing' && isWaiting(deps, EVERY_TASK)) {
+    await publishReport(deps, pending); // In case it could not be published before.
+    return false;
+  }
   deps.log('info', 'task_resumed', { task: pending.task, phase: pending.phase });
   if (pending.phase === 'claiming') return claimAndRun(deps, pending);
   if (pending.phase === 'running') {
@@ -53,16 +58,16 @@ async function advance(deps: Deps, pending: TaskState | null): Promise<boolean> 
   return true;
 }
 
+const isWaiting = ({ store }: Deps, key: string) => (store.waits[key]?.until ?? 0) > Date.now();
+
 const byPriority = (a: TaskSummary, b: TaskSummary) =>
   PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority);
 
 async function takeNext(deps: Deps): Promise<boolean> {
   const { api, config, store, log } = deps;
-  const { waits } = store;
-  const isWaiting = (key: string) => (waits[key]?.until ?? 0) > Date.now();
-  if (isWaiting(EVERY_TASK)) return false;
+  if (isWaiting(deps, EVERY_TASK)) return false;
   const tasks = (await api.todo(config.agent))
-    .filter(({ key }) => !isWaiting(key))
+    .filter(({ key }) => !isWaiting(deps, key))
     .sort(byPriority);
   if (tasks.length === 0) return false;
   const boards = new Map((await api.boards()).map((board) => [board.key, board]));
@@ -145,7 +150,9 @@ async function implement(deps: Deps, state: TaskState, task: Task): Promise<void
       if (failure) run.answer = '';
     }
     if (!failure) {
-      const worked = await git.hasNewWork(state.repo, state.branch, state.base);
+      const worked =
+        (await git.hasNewWork(state.repo, state.branch, state.base)) ||
+        (await lacksPullRequest(deps, state));
       failure = worked ? null : 'El agente terminó sin hacer cambios.';
     }
   } catch (error) {
@@ -157,6 +164,12 @@ async function implement(deps: Deps, state: TaskState, task: Task): Promise<void
     return giveBack(deps, { ...state, report: answerOf(deps, run) }, withLog(failure, run));
   }
   await deliver(deps, state, run!);
+}
+
+/** An earlier attempt pushed the branch but could not open its pull request. */
+async function lacksPullRequest(deps: Deps, { repo, branch, base }: TaskState): Promise<boolean> {
+  const tip = await git.uploadedTip(repo, branch, base);
+  return tip !== null && !(await deps.hasPullRequest(repo, branch, tip));
 }
 
 /** Only reads the code: nothing is committed or pushed, and the task gets no branch. */

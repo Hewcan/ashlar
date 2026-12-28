@@ -8,7 +8,7 @@ export interface TaskState {
    * publishing: the work is committed. returning: it failed and the task must be given back.
    * planned: the plan is ready to be published. reviewing: another agent checks the committed
    * work. fixing: the agent corrects what the review asked for.
-   * postponing: there is no quota, and the task goes back to "to do" for later.
+   * postponing: there is no quota or session, and the task goes back to "to do" for later.
    */
   phase:
     | 'claiming'
@@ -58,7 +58,7 @@ export interface Wait {
   failures: number;
 }
 
-/** Key of the wait that affects all the tasks: no agent has quota. */
+/** Key of the wait that affects all the tasks: no quota or no session. */
 export const EVERY_TASK = '*';
 
 export class Store {

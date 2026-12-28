@@ -16,6 +16,8 @@ export interface AgentOutput {
   error?: string;
   /** The failure is that the account has no quota left. */
   quota?: boolean;
+  /** The failure is that the session of the CLI is missing or expired. */
+  auth?: boolean;
 }
 
 const claudeSchema = z.object({
@@ -34,15 +36,30 @@ const antigravitySchema = z.object({
   denied_actions: z.array(z.object({ action: z.string() })).default([]),
 });
 
+// A bare 401 or 429 can be the line of a stack trace: Antigravity needs the words around it.
 const QUOTA: Record<AgentCli, RegExp> = {
   claude:
-    /hit your [\w\s-]{0,40}limit|(usage|session|weekly|5-hour|spend) limit reached|out of (extra )?usage|credit balance is too low/i,
-  antigravity: /RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|quota (reached|exceeded|exhausted)|\b429\b/i,
-  hermes: /(?!)/,
+    /hit your [\w\s'’-]{0,40}limit|(usage|session|weekly|5-hour|spend) limit reached|out of (extra )?usage|credit balance is too low/i,
+  antigravity:
+    /RESOURCE_EXHAUSTED|QUOTA_EXCEEDED|quota (reached|exceeded|exhausted)|\b(http(\/[\d.]+)?|status|code|error)[\s:="'(]{1,4}429\b|\b429 too many/i,
+  hermes: /Error code: 429|insufficient_quota/i,
+};
+
+const AUTH: Record<AgentCli, RegExp> = {
+  claude:
+    /run \/login|not logged in|login expired|failed to authenticate|oauth (token|session) (revoked|(has )?expired)|invalid api key|API Error: 401/i,
+  antigravity:
+    /UNAUTHENTICATED|not (logged|signed) in|agy login|authentication (required|failed)|(log|sign) in again|invalid_grant|\b(http(\/[\d.]+)?|status|code|error)[\s:="'(]{1,4}401\b|\b401 unauthorized/i,
+  hermes: /Error code: 401|invalid_api_key/i,
 };
 
 /** Only for messages of the CLI itself: a task can talk about quotas too. */
 export const isQuotaMessage = (cli: AgentCli, text: string) => QUOTA[cli].test(text);
+export const isAuthMessage = (cli: AgentCli, text: string) => AUTH[cli].test(text);
+
+export const noQuota = (cli: AgentCli) => `${CLI_NAMES[cli]} se ha quedado sin cuota.`;
+export const noSession = (cli: AgentCli) =>
+  `${CLI_NAMES[cli]} no tiene una sesión válida: iníciala de nuevo en la VM.`;
 
 /** Reads the standard output of an agent. What is not the expected JSON is kept as plain text. */
 export function parseOutput(cli: AgentCli, stdout: string): AgentOutput {
@@ -65,6 +82,7 @@ export function parseOutput(cli: AgentCli, stdout: string): AgentOutput {
       ...(data.is_error && {
         error: 'El agente informó de un error.',
         quota: data.api_error_status === 429 || isQuotaMessage(cli, data.result),
+        auth: data.api_error_status === 401 || isAuthMessage(cli, data.result),
       }),
     };
   }
@@ -74,8 +92,13 @@ export function parseOutput(cli: AgentCli, stdout: string): AgentOutput {
   const output = { answer: data.response.trim(), sessionId: data.conversation_id || undefined };
   if (data.status !== 'SUCCESS') {
     const detail = redact(data.error || data.status).slice(0, 1000);
-    const quota = isQuotaMessage(cli, `${data.error} ${data.status}`);
-    return { ...output, error: `El agente informó de un error: ${detail}`, quota };
+    const message = `${data.error} ${data.status}`;
+    return {
+      ...output,
+      error: `El agente informó de un error: ${detail}`,
+      quota: isQuotaMessage(cli, message),
+      auth: isAuthMessage(cli, message),
+    };
   }
   // It stops at the first action it may not take, and still reports a success.
   if (!output.answer && data.denied_actions.length) {

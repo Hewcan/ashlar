@@ -77,7 +77,7 @@ Las claves van solo en `~/.config/ashlar-supervisor/<agente>.env`, con permisos 
 | `SUPERVISOR_ANTIGRAVITY_BIN`        | `agy`                                     | Ruta de Antigravity cuando no es el agente principal                                 |
 | `SUPERVISOR_FALLBACK`               | `false`                                   | Antigravity sigue si Claude Code se queda sin cuota. Ver [Relevo](#relevo-sin-cuota) |
 | `SUPERVISOR_FALLBACK_MODEL`         | El de `agy`                               | Modelo de Antigravity en el relevo                                                   |
-| `SUPERVISOR_QUOTA_WAIT_MINUTES`     | `60`                                      | Primera espera si ninguno puede seguir                                               |
+| `SUPERVISOR_QUOTA_WAIT_MINUTES`     | `60`                                      | Primera espera. Ver [Sin cuota o sin sesión](#sin-cuota-o-sin-sesión)                |
 | `SUPERVISOR_POLL_SECONDS`           | `60`                                      | Espera entre consultas                                                               |
 | `SUPERVISOR_TIMEOUT_MINUTES`        | `60`                                      | Tiempo máximo del agente por tarea                                                   |
 | `SUPERVISOR_CLEANUP_TIME`           | `03:30`                                   | Hora local de la limpieza                                                            |
@@ -136,19 +136,26 @@ Si el servicio se reinicia durante una revisión o una corrección, la repite y 
 
 Requiere la sesión de `agy` iniciada con el usuario del servicio: `agy login`. Si el agente principal es Antigravity, no hay revisor independiente: la tarea va a «Por revisar» con el aviso «sin revisión independiente», también en el PR.
 
+## Sin cuota o sin sesión
+
+Si el agente o el revisor se quedan sin cuota, o su sesión caduca, ninguna tarea se bloquea: espera toda la cola, con o sin relevo. Se reintenta tras una hora, según `SUPERVISOR_QUOTA_WAIT_MINUTES`, y la espera se duplica cada vez, hasta 24 horas.
+
+- **Si le pasa al agente:** la tarea vuelve a «Por hacer» con el mismo agente y un único comentario.
+- **Si le pasa al revisor:** la tarea sigue en curso, con un comentario. Al acabar la espera se repite la revisión, no el trabajo.
+
+Las esperas sobreviven a los reinicios. Para reintentar ya, por ejemplo tras iniciar la sesión, detén el servicio, borra `waits.json` de la carpeta de datos y arráncalo.
+
+Ambos casos se reconocen por los mensajes de error de cada CLI, que pueden cambiar entre versiones. Si no se reconocen, la tarea se bloquea como con cualquier otro fallo.
+
 ## Relevo sin cuota
 
-Con `SUPERVISOR_FALLBACK=true` y `SUPERVISOR_CLI=claude`, si Claude Code se queda sin cuota, Antigravity continúa en el mismo worktree. Recibe la tarea, los comentarios, `git status` y el diff. Funciona también durante una corrección y al preparar un plan.
+Con `SUPERVISOR_FALLBACK=true` y `SUPERVISOR_CLI=claude`, si Claude Code se queda sin cuota, Antigravity continúa en el mismo worktree. Recibe la tarea, los comentarios, `git status` y el diff. Funciona también durante una corrección y al preparar un plan. Si lo que falla es la sesión de Claude Code, no hay relevo: la cola espera.
 
 - **Si termina:** no hay un revisor independiente, así que la tarea va a «Por revisar» con el aviso «sin revisión independiente», también en el PR. Los ficheros prohibidos se comprueban igual.
-- **Si tampoco tiene cuota o falla:** la tarea vuelve a «Por hacer» con el mismo agente y un único comentario. Se reintenta tras una hora, y la espera se duplica cada vez, hasta 24 horas. Sin cuota en ninguno, esperan todas las tareas.
+- **Si tampoco puede seguir:** la tarea vuelve a «Por hacer» y se reintenta con las esperas de arriba. Sin cuota o sin sesión en Antigravity, espera toda la cola; con otro fallo, solo esa tarea.
 - **Si deja trabajo a medias y lo termina Claude Code:** Antigravity lo revisa, y el veredicto avisa de que la revisión no es del todo independiente.
 
-Las esperas sobreviven a los reinicios. Para reintentar ya, detén el servicio, borra `waits.json` de la carpeta de datos y arráncalo.
-
 Antigravity solo puede ejecutar los comandos de `SUPERVISOR_ALLOWED_COMMANDS`, y nunca `git push` ni `gh`. No hereda `SUPERVISOR_SKIP_PERMISSIONS` ni `SUPERVISOR_CLI_ARGS`. Si intenta otro comando se detiene, y cuenta como fallo: incluye en la lista los de tus tests.
-
-La cuota agotada se reconoce por los mensajes de error de cada CLI, que pueden cambiar entre versiones. Si no se reconoce, la tarea se bloquea como con cualquier otro fallo.
 
 ## Permisos
 
