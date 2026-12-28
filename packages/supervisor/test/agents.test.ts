@@ -3,7 +3,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { agentCommand, agentEnv, buildPrompt, runAgent } from '../src/agents.ts';
+import {
+  agentCommand,
+  agentEnv,
+  buildFixPrompt,
+  buildHandoff,
+  buildPrompt,
+  runAgent,
+  TAKE_OVER_PROMPT_BYTES,
+} from '../src/agents.ts';
 import { openPullRequest } from '../src/github.ts';
 import { testConfig } from './fixtures.ts';
 
@@ -46,6 +54,38 @@ it('continues a session', () => {
     agentCommand(testConfig({ cli }), 'x', { sessionId: 's-1' }).args.join(' ');
   expect(args('claude')).toContain('--resume s-1');
   expect(args('antigravity')).toContain('--conversation s-1');
+});
+
+it('never skips the permissions when Antigravity takes over', () => {
+  const config = testConfig({
+    skipPermissions: true,
+    extraArgs: ['--model', 'opus'],
+    fallbackModel: 'neon',
+  });
+  const { file, args } = agentCommand(config, 'x', { takeOver: true });
+  expect(file).toBe('agy');
+  expect(args).not.toContain('--dangerously-skip-permissions');
+  expect(args).not.toContain('opus');
+  expect(args[args.indexOf('--model') + 1]).toBe('neon');
+  expect(JSON.parse(args[args.indexOf('--settings') + 1]!).permissions).toEqual({
+    allow: ['command(git status)', 'command(npm test)'],
+    deny: ['command(git push)', 'command(gh)'],
+  });
+  const readOnly = agentCommand(config, 'x', { takeOver: true, readOnly: true }).args;
+  expect(readOnly).not.toContain('accept-edits');
+  expect(readOnly.join(' ')).toContain('write_file(*)');
+});
+
+it('fits in one argument when Antigravity takes over', () => {
+  const long = 'ñ'.repeat(100_000);
+  const task = { key: 'WEB-1', title: 'T', description: long } as Task;
+  const comments = [
+    { author: { type: 'agent', name: 'C' }, body: `**Plan de Claude Code:**\n\n${long}` },
+    { author: { type: 'user', name: 'Yo' }, body: long },
+  ] as Comment[];
+  const prompt = buildPrompt(task, comments, 'agent/x', { maxBytes: TAKE_OVER_PROMPT_BYTES });
+  const whole = `${buildFixPrompt(long, prompt)}\n\n${buildHandoff(long, long, ['npm test'])}`;
+  expect(Buffer.byteLength(whole)).toBeLessThan(128 * 1024);
 });
 
 describe('read-only', () => {

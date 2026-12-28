@@ -15,6 +15,8 @@ describe('configuration', () => {
       skipPermissions: false,
       report: false,
       review: false,
+      fallback: false,
+      quotaWaitMs: 3_600_000,
       reviewRounds: 2,
       reviewTimeoutMs: 600_000,
       allowedCommands: ['git status', 'git diff', 'git log', 'git add', 'git commit'],

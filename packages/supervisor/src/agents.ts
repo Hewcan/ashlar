@@ -16,6 +16,8 @@ export interface AgentOptions {
   readOnly?: boolean;
   /** Continues this session. Hermes ignores it. */
   sessionId?: string;
+  /** Antigravity takes over from the main CLI, with its own arguments. */
+  takeOver?: boolean;
 }
 
 /** Hermes has no way to guarantee it. */
@@ -27,15 +29,44 @@ const ANTIGRAVITY_READ_ONLY = JSON.stringify({
   permissions: { deny: ['write_file(*)', 'edit_file(*)', 'command(*)', 'mcp(*)'] },
 });
 
+/** Whether some option needs to read the final answer of the agent. */
+export const needsOutput = ({ report, review, fallback }: Config) => report || review || fallback;
+
+/**
+ * Never skips the permissions, not even if the main CLI does: what is not allowed is denied.
+ * The arguments of the user are for the main CLI, so they are not passed on.
+ */
+function takeOverCommand(config: Config, prompt: string, readOnly: boolean): AgentCommand {
+  const settings = readOnly
+    ? ANTIGRAVITY_READ_ONLY
+    : JSON.stringify({
+        toolPermission: 'request-review',
+        permissions: {
+          allow: config.allowedCommands.map((command) => `command(${command})`),
+          deny: ['command(git push)', 'command(gh)'],
+        },
+      });
+  return {
+    file: config.antigravityBin,
+    args: [
+      ...(config.fallbackModel ? ['--model', config.fallbackModel] : []),
+      ...['--output-format', 'json', '--settings', settings],
+      ...(readOnly ? [] : ['--mode', 'accept-edits']),
+      ...['-p', prompt],
+    ],
+  };
+}
+
 /** Non-interactive command line of each CLI. */
 export function agentCommand(
   config: Config,
   prompt: string,
-  { readOnly = false, sessionId }: AgentOptions = {},
+  { readOnly = false, sessionId, takeOver = false }: AgentOptions = {},
 ): AgentCommand {
+  if (takeOver) return takeOverCommand(config, prompt, readOnly);
   const { bin: file, extraArgs, skipPermissions } = config;
   // JSON separates the final answer from the rest. Without a report, the log stays readable.
-  const format = config.report || config.review || readOnly ? ['--output-format', 'json'] : [];
+  const format = needsOutput(config) || readOnly ? ['--output-format', 'json'] : [];
   if (readOnly && !supportsReadOnly(config.cli)) throw new Error('This CLI has no read-only mode');
   switch (config.cli) {
     case 'claude': {
@@ -81,6 +112,9 @@ export function agentCommand(
 const MAX_PROMPT_BYTES = 100_000;
 const MAX_PLAN_BYTES = 50_000;
 const MAX_REQUESTS_BYTES = 20_000;
+const MAX_HANDOFF_BYTES = 25_000;
+/** Leaves room for the handoff and for the changes of a review. */
+export const TAKE_OVER_PROMPT_BYTES = 70_000;
 
 export function clip(text: string, bytes: number): string {
   const buffer = Buffer.from(text);
@@ -129,7 +163,7 @@ export function buildPrompt(
   task: Task,
   comments: Comment[],
   branch: string,
-  { planning = false } = {},
+  { planning = false, maxBytes = MAX_PROMPT_BYTES } = {},
 ): string {
   const plan = lastPlan(comments);
   const goal = planning
@@ -150,8 +184,8 @@ export function buildPrompt(
     .filter(Boolean)
     .join('\n\n');
 
-  const planPart = plan && `# Plan\n\n${clip(plan.body, MAX_PLAN_BYTES)}`;
-  const available = MAX_PROMPT_BYTES - Buffer.byteLength(planPart ?? '');
+  const planPart = plan && `# Plan\n\n${clip(plan.body, Math.min(MAX_PLAN_BYTES, maxBytes / 2))}`;
+  const available = maxBytes - Buffer.byteLength(planPart ?? '');
   const others = comments.map((comment) =>
     comment === plan ? { ...comment, body: '[Aquí publicó el plan que está al final]' } : comment,
   );
@@ -181,6 +215,23 @@ export function buildFixPrompt(requests: string, taskPrompt?: string): string {
   ]
     .filter(Boolean)
     .join('\n\n');
+}
+
+/** What Antigravity needs to go on where Claude Code stopped. */
+export function buildHandoff(status: string, diff: string, allowedCommands: string[]): string {
+  return [
+    '# Relevo',
+    'Otro agente empezó este trabajo y se quedó sin cuota. Continúa desde el estado actual del ' +
+      'worktree: revisa lo que hay, no repitas ni deshagas lo que sea válido y termina la tarea.',
+    `Solo puedes ejecutar estos comandos, de uno en uno y sin encadenarlos: ${allowedCommands.join(', ') || 'ninguno'}. ` +
+      'No intentes otros: el trabajo se detendría. Si no puedes hacer commit, deja los cambios ' +
+      'sin commit y el supervisor lo hará. Di en tu respuesta qué no has podido comprobar.',
+    clip(
+      `git status --short:\n${status || '(sin cambios pendientes)'}\n\n` +
+        `Cambios respecto a la base:\n${diff || '(ninguno)'}`,
+      MAX_HANDOFF_BYTES,
+    ),
+  ].join('\n\n');
 }
 
 /**

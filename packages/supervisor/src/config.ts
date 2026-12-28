@@ -63,6 +63,9 @@ const envSchema = z.object({
   SUPERVISOR_REVIEW_TIMEOUT_MINUTES: minutes(10, 24 * 60),
   SUPERVISOR_REVIEW_MODEL: z.string().trim().optional(),
   SUPERVISOR_ANTIGRAVITY_BIN: z.string().default('agy'),
+  SUPERVISOR_FALLBACK: z.enum(['true', 'false']).default('false'),
+  SUPERVISOR_FALLBACK_MODEL: z.string().trim().optional(),
+  SUPERVISOR_QUOTA_WAIT_MINUTES: minutes(60, 24 * 60),
   SUPERVISOR_POLL_SECONDS: z.coerce.number().int().min(5).max(3600).default(60),
   SUPERVISOR_TIMEOUT_MINUTES: minutes(60, 24 * 60),
   SUPERVISOR_CLEANUP_TIME: z
@@ -98,6 +101,11 @@ export interface Config {
   reviewTimeoutMs: number;
   reviewModel?: string;
   antigravityBin: string;
+  /** Antigravity goes on with the task when Claude Code runs out of quota. */
+  fallback: boolean;
+  fallbackModel?: string;
+  /** First wait when neither can go on. It doubles each time. */
+  quotaWaitMs: number;
   pollMs: number;
   timeoutMs: number;
   cleanupTime: string;
@@ -141,6 +149,9 @@ export function loadConfig(source: NodeJS.ProcessEnv): Config {
     reviewTimeoutMs: env.SUPERVISOR_REVIEW_TIMEOUT_MINUTES * 60_000,
     reviewModel: env.SUPERVISOR_REVIEW_MODEL,
     antigravityBin: env.SUPERVISOR_ANTIGRAVITY_BIN,
+    fallback: env.SUPERVISOR_FALLBACK === 'true',
+    fallbackModel: env.SUPERVISOR_FALLBACK_MODEL,
+    quotaWaitMs: env.SUPERVISOR_QUOTA_WAIT_MINUTES * 60_000,
     pollMs: env.SUPERVISOR_POLL_SECONDS * 1000,
     timeoutMs: env.SUPERVISOR_TIMEOUT_MINUTES * 60_000,
     cleanupTime: env.SUPERVISOR_CLEANUP_TIME,

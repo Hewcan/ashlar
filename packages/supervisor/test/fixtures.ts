@@ -183,6 +183,8 @@ export const testConfig = (changes: Partial<Config> = {}): Config => ({
   allowedCommands: ['git status', 'npm test'],
   report: false,
   review: false,
+  fallback: false,
+  quotaWaitMs: 3_600_000,
   reviewRounds: 2,
   reviewTimeoutMs: 30_000,
   antigravityBin: 'agy',

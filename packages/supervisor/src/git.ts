@@ -60,6 +60,24 @@ const pushedKey = (branch: string) => `branch.${branch}.ashlarpushed`;
 const lastPushed = (repo: string, branch: string) =>
   git(repo, 'config', '--local', '--default', '', '--get', pushedKey(branch));
 
+// Antigravity took part in the branch, so its review is not fully independent.
+const helpedKey = (branch: string) => `branch.${branch}.ashlarantigravity`;
+export const markHelped = (repo: string, branch: string) =>
+  git(repo, 'config', '--local', helpedKey(branch), 'true');
+export const unmarkHelped = (repo: string, branch: string) =>
+  git(repo, 'config', '--local', '--unset', helpedKey(branch));
+export const wasHelped = async (repo: string, branch: string) =>
+  (await git(repo, 'config', '--local', '--default', '', '--get', helpedKey(branch))) === 'true';
+
+/** Pending changes, and everything the worktree changes since the branch left the base. */
+export async function workSoFar(path: string, base: string) {
+  const start = await git(path, 'merge-base', 'HEAD', remoteRef(base));
+  return {
+    status: await git(path, 'status', '--short', '--untracked-files=all'),
+    diff: await git(path, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', start),
+  };
+}
+
 async function worktrees(repo: string): Promise<{ path: string; branch: string | null }[]> {
   const output = await git(repo, 'worktree', 'list', '--porcelain');
   return output.split(/\n\n+/).map((block) => ({
