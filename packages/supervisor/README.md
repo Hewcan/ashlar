@@ -86,10 +86,10 @@ El servicio busca los programas en `~/.local/bin`, `/usr/local/bin`, `/usr/bin` 
 
 ### CA propia
 
-`NODE_EXTRA_CA_CERTS` debe estar en este archivo. Exportarla en `~/.profile` no sirve, porque el servicio no lo lee. Contiene el certificado raíz de la CA, no el del servidor. Con Caddy suele ser `pki/authorities/local/root.crt`, dentro de su carpeta de datos.
+`NODE_EXTRA_CA_CERTS` debe estar en este archivo. Exportarla en `~/.profile` no sirve, porque el servicio no lo lee. Contiene el certificado raíz de la CA, no el del servidor. [Despliegue](../../docs/deploy.md#tls-para-el-puerto-de-agentes) explica cómo poner TLS al puerto y copiar ese certificado a `/etc/ashlar/ca.crt`.
 
 ```bash
-curl --cacert /ruta/ca.crt https://api.homelab.internal:8443/api/v1/me   # 401 indica que TLS funciona
+curl --cacert /etc/ashlar/ca.crt https://api.homelab.internal:8443/api/v1/me   # 401 indica que TLS funciona
 ```
 
 El supervisor no arranca con una dirección `http://` ni con `NODE_TLS_REJECT_UNAUTHORIZED=0`.

@@ -12,7 +12,7 @@ import { buildServer } from './server.ts';
 const HELP = `Usage: ashlar-mcp [--http] [--port 3333] [--host 127.0.0.1]
 
 Environment:
-  ASHLAR_URL      Address of the agents port, such as http://10.0.0.5:3001
+  ASHLAR_URL      Address of the agents port, such as https://api.homelab.internal:8443
   ASHLAR_API_KEY  API key (stdio only; over HTTP each client sends its own)
   ASHLAR_ALLOWED_HOSTS  Extra host names accepted over HTTP, comma separated`;
 
