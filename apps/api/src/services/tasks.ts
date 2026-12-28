@@ -70,9 +70,13 @@ export async function getTask(
   return row;
 }
 
-/** Same as getTask, but the row stays locked until the transaction ends. */
+/**
+ * Same as getTask, but the board and the task stay locked until the transaction ends. Always in
+ * that order: a sprint rollover holds the board while it moves its tasks.
+ */
 export async function lockTask(tx: Tx, principal: Principal, key: string) {
-  const { task, board } = await getTask(tx, principal, key, 'write');
+  const { task, board: found } = await getTask(tx, principal, key, 'write');
+  const board = await lockBoard(tx, found.id);
   const [locked] = await tx.select().from(tasks).where(eq(tasks.id, task.id)).for('update');
   if (!locked) throw notFound('Task');
   return { task: locked, board };
@@ -337,10 +341,7 @@ export async function moveTask(
   input: z.output<typeof taskMoveSchema>,
 ): Promise<Task> {
   return db.transaction(async (tx) => {
-    const found = await getTask(tx, principal, key, 'write');
-    // Board first, then task: every operation takes these locks in the same order.
-    const board = await lockBoard(tx, found.board.id);
-    const { task } = await lockTask(tx, principal, key);
+    const { task, board } = await lockTask(tx, principal, key);
     const all = await boardStatuses(tx, board.id);
     const placement = await placeTask(tx, board, all, task, input);
     const rank = await rankFor(tx, board, task, input);
@@ -356,7 +357,7 @@ export async function moveTask(
 }
 
 /**
- * Assigns the task to the caller and moves it to "in progress". The row lock makes it atomic:
+ * Assigns the task to the caller and moves it to "in progress". The lock makes it atomic:
  * of several agents claiming at once, one wins and the rest get a conflict.
  */
 export async function claimTask(db: Db, principal: Principal, key: string): Promise<Task> {
@@ -454,8 +455,10 @@ async function rankFor(
 }
 
 export async function deleteTask(db: Db, principal: Principal, key: string): Promise<void> {
-  const { task } = await getTask(db, principal, key, 'write');
-  await db.delete(tasks).where(eq(tasks.id, task.id));
+  await db.transaction(async (tx) => {
+    const { task } = await lockTask(tx, principal, key);
+    await tx.delete(tasks).where(eq(tasks.id, task.id));
+  });
 }
 
 // --- Comments and history -------------------------------------------------
@@ -485,7 +488,7 @@ export async function addComment(
   body: string,
 ): Promise<Comment> {
   return db.transaction(async (tx) => {
-    const { task } = await getTask(tx, principal, key, 'write');
+    const { task } = await lockTask(tx, principal, key);
     const [row] = await tx
       .insert(comments)
       .values({ taskId: task.id, author: principal.actor, body })
