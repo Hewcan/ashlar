@@ -42,7 +42,7 @@ jobs:
           SUPERVISOR_CLI: claude
         run: |
           code=0
-          timeout --preserve-status 5 node packages/supervisor/dist/ashlar-supervisor.js >supervisor.log || code=$?
+          timeout --preserve-status -k 5 5 node packages/supervisor/dist/ashlar-supervisor.js >supervisor.log || code=$?
           cat supervisor.log
           grep -q '"event":"step_failed","reason":"Cannot reach Ashlar' supervisor.log
           grep -q '"event":"stopped"' supervisor.log
@@ -54,9 +54,11 @@ jobs:
         run: |
           request='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
           # Keeps stdin open while the server answers.
-          (echo "$request"; sleep 3) | timeout 10 node packages/mcp/dist/ashlar-mcp.js >mcp.log || true
+          code=0
+          (echo "$request"; sleep 3) | timeout -k 5 10 node packages/mcp/dist/ashlar-mcp.js >mcp.log || code=$?
           cat mcp.log
           grep -q '"serverInfo"' mcp.log
+          exit "$code"
 
   # Deploys as in docs/deploy.md: tests the image, the scripts and the interface together.
   deploy:
@@ -94,5 +96,5 @@ jobs:
         run: npx playwright test --project=setup
         env:
           E2E_URL: http://127.0.0.1:3000
-      - if: failure()
+      - if: failure() && hashFiles('.env') != ''
         run: docker compose -f deploy/compose.yml --env-file .env logs
