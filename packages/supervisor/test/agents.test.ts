@@ -12,7 +12,7 @@ import {
   runAgent,
   TAKE_OVER_PROMPT_BYTES,
 } from '../src/agents.ts';
-import { openPullRequest } from '../src/github.ts';
+import { hasPullRequest, openPullRequest } from '../src/github.ts';
 import { testConfig } from './fixtures.ts';
 
 describe('command line', () => {
@@ -200,6 +200,16 @@ describe('pull requests', () => {
     const { calls, exec } = fakeGh('[{"url":"https://github.com/x/y/pull/3"}]');
     expect(await openPullRequest('/r', pr, exec)).toBe('https://github.com/x/y/pull/3');
     expect(calls).toHaveLength(1);
+  });
+
+  it.each([
+    ['none', [], false],
+    ['open', [{ state: 'OPEN', headRefOid: 'old' }], true],
+    ['merged with this tip', [{ state: 'MERGED', headRefOid: 'tip' }], true],
+    ['merged before the branch was used again', [{ state: 'MERGED', headRefOid: 'old' }], false],
+  ])('knows whether the branch has one: %s', async (_name, listed, expected) => {
+    const { exec } = fakeGh(JSON.stringify(listed));
+    expect(await hasPullRequest('/r', pr.branch, 'tip', exec)).toBe(expected);
   });
 });
 
