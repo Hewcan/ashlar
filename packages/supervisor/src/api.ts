@@ -1,4 +1,4 @@
-import { ApiError, type AshlarClient } from '@ashlar/mcp';
+import { ApiError, type AshlarClient, UnreachableError } from '@ashlar/mcp';
 import type {
   Board,
   BoardSummary,
@@ -80,3 +80,8 @@ export const isRejected = (error: unknown) =>
   error.status >= 400 &&
   error.status < 500 &&
   ![401, 408, 429].includes(error.status);
+
+/** It affects all the tasks and ends on its own, or when a person fixes the key. */
+export const isOutage = (error: unknown) =>
+  error instanceof UnreachableError ||
+  (error instanceof ApiError && (error.status > 500 || [401, 408, 429].includes(error.status)));

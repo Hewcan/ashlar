@@ -3,7 +3,14 @@ import { isAbsolute, join } from 'node:path';
 import { buildPrompt, supportsReadOnly, TAKE_OVER_PROMPT_BYTES } from './agents.ts';
 import { isRejected } from './api.ts';
 import type { Deps } from './deps.ts';
-import { finishPostponing, giveBack, handBack, postpone, publish } from './finish.ts';
+import {
+  finishPostponing,
+  giveBack,
+  handBack,
+  handleFailure,
+  postpone,
+  publish,
+} from './finish.ts';
 import * as git from './git.ts';
 import { type AgentRun, answerOf, commitWork, launch, withFallback, withLog } from './launch.ts';
 import { messageOf } from './log.ts';
@@ -14,6 +21,17 @@ import { EVERY_TASK, type TaskState } from './state.ts';
 /** Does one unit of work: resumes the pending task or takes a new one. False if there is none. */
 export async function step(deps: Deps): Promise<boolean> {
   const pending = deps.store.load();
+  try {
+    return await advance(deps, pending);
+  } catch (error) {
+    const state = deps.store.load();
+    if (!state) throw error;
+    await handleFailure(deps, state, pending?.phase, error);
+    return true;
+  }
+}
+
+async function advance(deps: Deps, pending: TaskState | null): Promise<boolean> {
   if (!pending) return takeNext(deps);
   deps.log('info', 'task_resumed', { task: pending.task, phase: pending.phase });
   if (pending.phase === 'claiming') return claimAndRun(deps, pending);

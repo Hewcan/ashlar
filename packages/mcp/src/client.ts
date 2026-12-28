@@ -2,7 +2,10 @@ import type { Problem } from '@ashlar/shared';
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
-/** The API answered with an error. Without an answer, `request` throws a plain Error. */
+/** There was no answer: Ashlar or the network is down. */
+export class UnreachableError extends Error {}
+
+/** The API answered with an error. */
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -41,7 +44,7 @@ export class AshlarClient {
       // fetch only says "fetch failed": the reason, such as an unknown CA, is in the cause.
       const { message, cause } = error as Error;
       const reason = cause instanceof Error ? `${message} (${cause.message})` : message;
-      throw new Error(`Cannot reach Ashlar at ${this.#baseUrl}: ${reason}`);
+      throw new UnreachableError(`Cannot reach Ashlar at ${this.#baseUrl}: ${reason}`);
     }
     const data: unknown = await response.json().catch(() => undefined);
     if (!response.ok) {

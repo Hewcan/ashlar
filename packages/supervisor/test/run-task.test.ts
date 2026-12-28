@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AshlarClient } from '@ashlar/mcp';
@@ -465,6 +465,110 @@ describe('restarts and outages', () => {
     const t = setup();
     t.deps.config.agent = 'hermes';
     await expect(loop(t.deps)).rejects.toThrow('belongs to "claude-code"');
+  });
+});
+
+describe('an error that does not go away', () => {
+  type Setup = ReturnType<typeof setup>;
+
+  /** Repeats the step until it does not throw, as the loop does. Returns how many times it threw. */
+  async function failuresOf({ deps }: Setup) {
+    for (let count = 0; count < 20; count++) {
+      const done = await step(deps).then(
+        () => true,
+        () => false,
+      );
+      if (done) return count;
+    }
+    throw new Error('The task is stuck');
+  }
+
+  it.each([400, 403])('blocks the task at once if the API answers %i', async (status) => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'a', { priority: 'urgent' });
+    const other = t.server.addTask('WEB-2', 'b');
+    t.server.failures = [{ match: /WEB-1\/move/, status, code: 'rejected' }];
+    expect(await failuresOf(t)).toBe(0);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments[0]!.body).toContain('rejected');
+    await step(t.deps);
+    expect(other.status.category).toBe('review');
+  });
+
+  it('blocks the task even if its comments are rejected', async () => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'a');
+    t.agent.script = 'process.exit(1)';
+    t.server.failures = [{ match: /POST .*comments/, status: 400 }];
+    expect(await failuresOf(t)).toBe(0);
+    expect(task.status.category).toBe('blocked');
+    expect(t.events).toContainEqual(expect.objectContaining({ event: 'comment_rejected' }));
+  });
+
+  it('blocks a task that can never be claimed', async () => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'a');
+    t.server.failures = [{ match: /claim/, status: 500, code: 'internal_error' }];
+    expect(await failuresOf(t)).toBe(4);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments[0]!.body).toContain('internal_error');
+  });
+
+  it('leaves a task that cannot even be blocked, and goes on with the others', async () => {
+    const t = setup();
+    t.server.addTask('WEB-1', 'a', { priority: 'urgent' });
+    const other = t.server.addTask('WEB-2', 'b');
+    t.server.failures = [{ match: /WEB-1/, status: 500 }];
+    // Four attempts to claim it, and five to block it: the first one is part of the same step.
+    expect(await failuresOf(t)).toBe(9);
+    expect(t.events).toContainEqual(expect.objectContaining({ event: 'task_abandoned' }));
+    await step(t.deps);
+    expect(other.status.category).toBe('review');
+    expect(await step(t.deps)).toBe(false);
+  });
+
+  it.each([
+    [
+      'branch',
+      (t: Setup) => {
+        sh(t.repo, 'worktree', 'remove', '--force', join(t.store.worktrees, 'WEB-1'));
+        sh(t.repo, 'branch', '-D', BRANCH);
+      },
+      BRANCH,
+    ],
+    ['repository', (t: Setup) => rmSync(t.repo, { recursive: true }), 'no existe la carpeta'],
+  ])('blocks the task if its %s is deleted before publishing', async (_name, remove, reason) => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
+    t.server.failures = [{ match: /\/move/, status: 503 }];
+    await expect(step(t.deps)).rejects.toThrow();
+    t.server.failures = [];
+    remove(t);
+    expect(await failuresOf(t)).toBe(4);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments[0]!.body).toContain(reason);
+    expect(t.store.load()).toBeNull();
+  });
+
+  it.each([
+    ['no connection', (t: Setup) => void (t.server.offline = true)],
+    ['gateway', (t: Setup) => void (t.server.failures = [{ match: /move/, status: 503 }])],
+    ['database', (t: Setup) => void (t.server.failures = [{ match: /./, status: 500 }])],
+  ])('is retried without limit if it is an outage: %s', async (_name, breakDown) => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'a');
+    const open = t.deps.openPullRequest;
+    t.deps.openPullRequest = (repo, pr) => {
+      breakDown(t);
+      return open(repo, pr);
+    };
+    for (let attempt = 0; attempt < 8; attempt++) await expect(step(t.deps)).rejects.toThrow();
+    expect(t.store.load()).toMatchObject({ phase: 'publishing', attempts: 0 });
+    t.deps.openPullRequest = open;
+    Object.assign(t.server, { offline: false, failures: [] });
+    await step(t.deps);
+    expect(task.status.category).toBe('review');
+    expect(t.server.comments).toEqual([]);
   });
 });
 

@@ -12,6 +12,8 @@ El supervisor nunca fusiona un PR y solo sube ramas `agent/`, nunca `main` y nun
 Si algo falla, deja un comentario con el motivo y mueve la tarea a «Bloqueado», sin cambiar el agente asignado. Para reintentarla, muévela a «Por hacer»: el supervisor la reclamará de nuevo y seguirá en el mismo worktree.
 
 - Usa el primer estado de categoría `blocked` del tablero, aunque tenga otro nombre. Si no hay ninguno, suelta la tarea: queda en «Por hacer» **sin asignar**, para no repetirla en bucle, y se reintenta al asignarla de nuevo.
+- Un error que se repite no detiene las demás tareas. Si la API rechaza la petición (400, 403…) o el diff pasa de 32 MB, la tarea se bloquea al momento. Con otros errores, como un repositorio o una rama borrados, o un fallo al subir la rama o abrir el PR, se bloquea tras 5 intentos seguidos.
+- Si Ashlar no responde o no acepta la API key, se reintenta sin límite y no cuenta como intento.
 - Si entretanto has movido o reasignado la tarea, la deja como está.
 
 ## Requisitos
@@ -253,6 +255,7 @@ Los eventos van a `journalctl` y la salida de cada agente a `logs/`, en la carpe
 
 - **El servicio no arranca y muestra `Invalid configuration`:** corrige el archivo `.env` y reinicia el servicio. systemd no lo reintenta solo.
 - **`Cannot reach Ashlar`:** comprueba la dirección y la CA con el `curl` de arriba. Se reintenta con esperas cada vez mayores, hasta 15 minutos.
+- **`task_abandoned`:** Ashlar tampoco dejó bloquear la tarea y el supervisor siguió con las demás. El motivo está en el evento y el trabajo, en su worktree. Mueve la tarea a mano.
 - **`ASHLAR_API_KEY belongs to…`:** la clave es de otro agente.
 - **`task_skipped` con `no_repository`:** falta la ruta en los ajustes del tablero o no existe en la VM.
 - **`spawn claude ENOENT`:** la CLI no está en el `PATH` del servicio. Indica `SUPERVISOR_CLI_BIN`.
