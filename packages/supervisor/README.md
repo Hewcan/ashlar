@@ -51,7 +51,9 @@ journalctl --user -u ashlar-supervisor@claude-code -f
 
 Debe aparecer `"event":"connected"`. Para otro agente, crea su archivo `.env` y activa otra instancia, por ejemplo `ashlar-supervisor@hermes`.
 
-Para actualizar, copia el nuevo `ashlar-supervisor.js` y ejecuta `systemctl --user restart ashlar-supervisor@claude-code`. Si hay una tarea en curso, se detiene y queda bloqueada.
+Para actualizar, si la VM tiene un clon de Ashlar, usa [`bash deploy/update.sh supervisor`](../../docs/deploy.md#con-un-solo-comando): no reinicia con una tarea a medias. No actualiza la unidad de systemd: si cambia, cópiala de nuevo y ejecuta `systemctl --user daemon-reload`.
+
+A mano, copia el nuevo `ashlar-supervisor.js` y ejecuta `systemctl --user restart ashlar-supervisor@claude-code`. Si hay una tarea en curso, se detiene y queda bloqueada.
 
 ## Configuración
 
