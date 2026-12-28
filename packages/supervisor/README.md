@@ -67,6 +67,7 @@ Las claves van solo en `~/.config/ashlar-supervisor/<agente>.env`, con permisos 
 | `SUPERVISOR_CLI_BIN`            | `claude`, `agy` o `hermes`                | Ruta de la CLI                                                          |
 | `SUPERVISOR_CLI_ARGS`           |                                           | Argumentos extra separados por espacios, como `--model opus`            |
 | `SUPERVISOR_REPORT`             | `false`                                   | Comenta la respuesta del agente. Ver [Respuesta](#respuesta-del-agente) |
+| `SUPERVISOR_PLAN_LABEL`         |                                           | Etiqueta de las tareas que solo reciben un plan. Ver [Planes](#planes)  |
 | `SUPERVISOR_POLL_SECONDS`       | `60`                                      | Espera entre consultas                                                  |
 | `SUPERVISOR_TIMEOUT_MINUTES`    | `60`                                      | Tiempo máximo del agente por tarea                                      |
 | `SUPERVISOR_CLEANUP_TIME`       | `03:30`                                   | Hora local de la limpieza                                               |
@@ -92,6 +93,15 @@ Con `SUPERVISOR_REPORT=true`, el supervisor publica en la tarea la respuesta fin
 Para obtenerla, lanza Claude Code y Antigravity con `--output-format json`, así que su salida en `logs/` también es JSON. Además, da por fallida la tarea si la CLI informa de un error o si Antigravity se detiene por una acción no autorizada, aunque el código de salida sea 0. De Hermes publica toda la salida estándar.
 
 La respuesta puede incluir fragmentos de código o de archivos: la verá cualquiera con acceso al tablero.
+
+## Planes
+
+Con `SUPERVISOR_PLAN_LABEL=plan`, las tareas con la etiqueta `plan` no se implementan. El agente lee el código sin poder modificarlo, publica un plan como comentario y la tarea pasa a «Bloqueado», sin rama ni PR.
+
+- **Para implementarlo:** responde en los comentarios si quieres cambios, quita la etiqueta y mueve la tarea a «Por hacer». El agente recibe el plan y los comentarios; si se contradicen, manda lo que hayas escrito después del plan.
+- **Para otra versión del plan:** comenta, deja la etiqueta y mueve la tarea a «Por hacer».
+
+Claude Code solo dispone de `Read`, `Glob` y `Grep`, sin servidores MCP. En Antigravity se deniegan la escritura, los comandos y MCP. Si aun así cambia el worktree, el plan se descarta. Con Hermes no se puede garantizar, así que la tarea se bloquea sin lanzarlo. En solo lectura, `SUPERVISOR_SKIP_PERMISSIONS` no se aplica.
 
 ## Permisos
 

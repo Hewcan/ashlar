@@ -6,8 +6,9 @@ export interface TaskState {
   /**
    * claiming: the claim may not have reached the server. running: the agent is working.
    * publishing: the work is committed. returning: it failed and the task must be given back.
+   * planned: the plan is ready to be published.
    */
-  phase: 'claiming' | 'running' | 'publishing' | 'returning';
+  phase: 'claiming' | 'running' | 'publishing' | 'returning' | 'planned';
   task: string;
   title: string;
   branch: string;

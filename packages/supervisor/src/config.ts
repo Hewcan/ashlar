@@ -57,6 +57,7 @@ const envSchema = z.object({
       }
     }),
   SUPERVISOR_REPORT: z.enum(['true', 'false']).default('false'),
+  SUPERVISOR_PLAN_LABEL: z.string().trim().max(40).optional(),
   SUPERVISOR_POLL_SECONDS: z.coerce.number().int().min(5).max(3600).default(60),
   SUPERVISOR_TIMEOUT_MINUTES: minutes(60, 24 * 60),
   SUPERVISOR_CLEANUP_TIME: z
@@ -83,6 +84,8 @@ export interface Config {
   allowedCommands: string[];
   /** Publish the final answer of the agent as a comment. */
   report: boolean;
+  /** Tasks with this label only get a plan. Without it, there are no plans. */
+  planLabel?: string;
   pollMs: number;
   timeoutMs: number;
   cleanupTime: string;
@@ -120,6 +123,7 @@ export function loadConfig(source: NodeJS.ProcessEnv): Config {
     skipPermissions: env.SUPERVISOR_SKIP_PERMISSIONS === 'true',
     allowedCommands: env.SUPERVISOR_ALLOWED_COMMANDS,
     report: env.SUPERVISOR_REPORT === 'true',
+    planLabel: env.SUPERVISOR_PLAN_LABEL,
     pollMs: env.SUPERVISOR_POLL_SECONDS * 1000,
     timeoutMs: env.SUPERVISOR_TIMEOUT_MINUTES * 60_000,
     cleanupTime: env.SUPERVISOR_CLEANUP_TIME,

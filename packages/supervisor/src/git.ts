@@ -150,6 +150,17 @@ export async function hasNewWork(repo: string, branch: string, base: string): Pr
   return Number(count) > 0;
 }
 
+/** What the worktree contains, to know whether something changed it. Ignores the ignored files. */
+export async function snapshot(path: string): Promise<string> {
+  const parts = [
+    ['rev-parse', '--symbolic-full-name', 'HEAD'],
+    ['rev-parse', 'HEAD'],
+    ['status', '--porcelain', '--untracked-files=all'],
+    ['diff', '--no-ext-diff', '--binary', 'HEAD'],
+  ];
+  return (await Promise.all(parts.map((args) => git(path, ...args)))).join('\n');
+}
+
 /** Never forced, and only from an agent branch to the remote branch of the same name. */
 export async function pushBranch(repo: string, branch: string): Promise<void> {
   assertAgentBranch(branch);

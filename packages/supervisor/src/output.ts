@@ -69,17 +69,35 @@ export function parseOutput(cli: AgentCli, stdout: string): AgentOutput {
 }
 
 const MAX_ANSWER = 20_000;
+/** A plan is of little use with a hole in it. The API accepts comments of 50,000 characters. */
+const MAX_PLAN = 45_000;
 const MAX_ENDING = 5_000;
 
-/** Section of a comment with the answer. Null without one. Keeps the ending: questions go there. */
+/** First words of every plan, to find it later among the comments. */
+export const PLAN_TITLE = '**Plan de ';
+
+/** Section of a comment with the answer. Null without one. */
 export function formatAnswer(cli: AgentCli, answer: string): string | null {
+  const text = clean(answer, MAX_ANSWER);
+  return text && `**Respuesta de ${CLI_NAMES[cli]}:**\n\n${text}`;
+}
+
+export function formatPlan(cli: AgentCli, answer: string, label: string): string | null {
+  const text = clean(answer, MAX_PLAN);
+  if (!text) return null;
+  const next = `Para implementarlo, quita la etiqueta \`${label}\` y mueve la tarea a «Por hacer».`;
+  return `${PLAN_TITLE}${CLI_NAMES[cli]}:**\n\n${text}\n\n---\n\n${next}`;
+}
+
+/** Keeps the ending of a long text: questions go there. Null if there is nothing left. */
+function clean(answer: string, max: number): string | null {
   // The database rejects NUL characters, and terminal colors are noise.
   // oxlint-disable-next-line no-control-regex
   let text = redact(answer.replace(/\x1b\[[\d;?]*[A-Za-z]/g, '').replace(/\0/g, '')).trim();
   if (!text) return null;
-  if (text.length > MAX_ANSWER) {
-    const start = text.slice(0, MAX_ANSWER - MAX_ENDING);
+  if (text.length > max) {
+    const start = text.slice(0, max - MAX_ENDING);
     text = `${start}\n\n[Texto recortado]\n\n${text.slice(-MAX_ENDING)}`;
   }
-  return `**Respuesta de ${CLI_NAMES[cli]}:**\n\n${text}`;
+  return text;
 }
