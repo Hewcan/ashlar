@@ -77,6 +77,8 @@ export function buildPrompt(task: Task, comments: Comment[], branch: string): st
     `Estás en un git worktree propio, en la rama ${branch}. No cambies de rama.`,
     'Haz commit de tu trabajo. No hagas push, no abras ni fusiones pull requests y no cambies ' +
       'el estado de la tarea: lo hace el supervisor cuando termines.',
+    'No añadas ni modifiques archivos .env, claves, credenciales, .claude/ ni .mcp.json: si ' +
+      'aparecen en algún commit, no se publicará nada.',
     'Si no puedes completarla, explica el motivo y termina sin hacer commit.',
     `# ${task.title}`,
     task.description,

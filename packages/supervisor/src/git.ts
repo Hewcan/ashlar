@@ -104,6 +104,33 @@ export async function prepareWorktree(
   }
 }
 
+const paths = (output: string) => output.split(/[\0\n]/).filter(Boolean);
+
+/** Files with uncommitted changes, except the ignored and the deleted ones. */
+export async function pendingFiles(path: string): Promise<string[]> {
+  const changed = ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', 'HEAD'];
+  return [
+    ...paths(await git(path, ...changed)),
+    ...paths(await git(path, 'ls-files', '-z', '--others', '--exclude-standard')),
+  ];
+}
+
+/**
+ * Files that any commit of the branch adds or changes, even if a later one deletes them: they
+ * would be published with the history. Of a merge, only what comes from none of its parents.
+ */
+export async function committedFiles(
+  repo: string,
+  branch: string,
+  base: string,
+): Promise<string[]> {
+  const options = ['--format=', '--name-only', '-z', '--no-renames', '--diff-filter=d', '-c'];
+  const range = [localRef(branch), `^${remoteRef(base)}`];
+  return paths(
+    await git(repo, '-c', 'log.showRoot=true', 'log', '--no-show-signature', ...options, ...range),
+  );
+}
+
 /** Commits what the agent left uncommitted. Fails if it moved to another branch. */
 export async function commitPending(path: string, branch: string, message: string): Promise<void> {
   const head = await git(path, 'rev-parse', '--symbolic-full-name', 'HEAD');

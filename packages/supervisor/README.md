@@ -127,6 +127,19 @@ Cada elemento autoriza ese comando con cualquier argumento. No se admiten `git p
 
 La lista evita errores, pero **no aísla al agente**. Si autorizas `npm test`, puede ejecutar cualquier código escribiéndolo antes en un test.
 
+### Ficheros prohibidos
+
+Antes de subir la rama, el supervisor revisa los cambios pendientes y **todos los commits** que no están en la base. No publica nada si alguno añade o modifica:
+
+- `.env` y sus variantes, salvo `.env.example`;
+- claves, como `id_ed25519`, `*.pem` o `*.key`;
+- credenciales, como `credentials.json`, `secrets.yml`, `.npmrc` o `.netrc`;
+- `.claude/` y `.mcp.json`, porque pueden ejecutar comandos.
+
+La tarea pasa a «Bloqueado» con la lista de ficheros, sin su contenido y sin la respuesta del agente. Siempre está activo. Se guía por los nombres: no detecta una clave escrita dentro de otro archivo.
+
+Borrar el fichero en un commit nuevo no basta, porque seguiría en el historial. Rehaz los commits de la rama en el worktree antes de reintentar la tarea. Si el cambio era legítimo, publícalo tú.
+
 ### Riesgo de `SUPERVISOR_SKIP_PERMISSIONS=true`
 
 El agente podrá ejecutar cualquier comando como tu usuario, sin que nadie lo revise. Un error, o unas instrucciones maliciosas en una dependencia, una web o el texto de una tarea, bastan para:
