@@ -60,6 +60,24 @@ const pushedKey = (branch: string) => `branch.${branch}.ashlarpushed`;
 const lastPushed = (repo: string, branch: string) =>
   git(repo, 'config', '--local', '--default', '', '--get', pushedKey(branch));
 
+// Antigravity took part in the branch, so its review is not fully independent.
+const helpedKey = (branch: string) => `branch.${branch}.ashlarantigravity`;
+export const markHelped = (repo: string, branch: string) =>
+  git(repo, 'config', '--local', helpedKey(branch), 'true');
+export const unmarkHelped = (repo: string, branch: string) =>
+  git(repo, 'config', '--local', '--unset', helpedKey(branch));
+export const wasHelped = async (repo: string, branch: string) =>
+  (await git(repo, 'config', '--local', '--default', '', '--get', helpedKey(branch))) === 'true';
+
+/** Pending changes, and everything the worktree changes since the branch left the base. */
+export async function workSoFar(path: string, base: string) {
+  const start = await git(path, 'merge-base', 'HEAD', remoteRef(base));
+  return {
+    status: await git(path, 'status', '--short', '--untracked-files=all'),
+    diff: await git(path, 'diff', '--no-ext-diff', '--no-textconv', '--no-color', start),
+  };
+}
+
 async function worktrees(repo: string): Promise<{ path: string; branch: string | null }[]> {
   const output = await git(repo, 'worktree', 'list', '--porcelain');
   return output.split(/\n\n+/).map((block) => ({
@@ -104,6 +122,69 @@ export async function prepareWorktree(
   }
 }
 
+const paths = (output: string) => output.split(/[\0\n]/).filter(Boolean);
+
+/** Files with uncommitted changes, except the ignored and the deleted ones. */
+export async function pendingFiles(path: string): Promise<string[]> {
+  const changed = ['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', 'HEAD'];
+  return [
+    ...paths(await git(path, ...changed)),
+    ...paths(await git(path, 'ls-files', '-z', '--others', '--exclude-standard')),
+  ];
+}
+
+/**
+ * Files that any commit of the branch adds or changes, even if a later one deletes them: they
+ * would be published with the history. Of a merge, only what comes from none of its parents.
+ */
+export async function committedFiles(
+  repo: string,
+  branch: string,
+  base: string,
+): Promise<string[]> {
+  const options = ['--format=', '--name-only', '-z', '--no-renames', '--diff-filter=d', '-c'];
+  const range = [localRef(branch), `^${remoteRef(base)}`];
+  return paths(
+    await git(repo, '-c', 'log.showRoot=true', 'log', '--no-show-signature', ...options, ...range),
+  );
+}
+
+/** What the branch changes since it left the base, as a pull request shows it. */
+export const branchDiff = (repo: string, branch: string, base: string) =>
+  git(
+    repo,
+    ...[
+      'diff',
+      '--no-ext-diff',
+      '--no-textconv',
+      '--no-color',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+    ],
+    `${remoteRef(base)}...${localRef(branch)}`,
+  );
+
+/** Final version of the files the branch adds or changes. Null: binary or unreadable. */
+export async function branchContents(
+  repo: string,
+  branch: string,
+  base: string,
+): Promise<{ path: string; text: string | null }[]> {
+  const range = `${remoteRef(base)}...${localRef(branch)}`;
+  const names = await git(
+    repo,
+    ...['diff', '--name-only', '-z', '--no-renames', '--diff-filter=d', range],
+  );
+  const files = [];
+  for (const path of paths(names)) {
+    const text = await git(repo, 'cat-file', 'blob', `${localRef(branch)}:${path}`).catch(
+      () => null,
+    );
+    files.push({ path, text: text?.includes('\0') ? null : text });
+  }
+  return files;
+}
+
 /** Commits what the agent left uncommitted. Fails if it moved to another branch. */
 export async function commitPending(path: string, branch: string, message: string): Promise<void> {
   const head = await git(path, 'rev-parse', '--symbolic-full-name', 'HEAD');
@@ -121,6 +202,17 @@ export async function hasNewWork(repo: string, branch: string, base: string): Pr
   if (await remoteTip(repo, branch)) known.push(`^${remoteRef(branch)}`);
   const count = await git(repo, 'rev-list', '--count', localRef(branch), ...known);
   return Number(count) > 0;
+}
+
+/** What the worktree contains, to know whether something changed it. Ignores the ignored files. */
+export async function snapshot(path: string): Promise<string> {
+  const parts = [
+    ['rev-parse', '--symbolic-full-name', 'HEAD'],
+    ['rev-parse', 'HEAD'],
+    ['status', '--porcelain', '--untracked-files=all'],
+    ['diff', '--no-ext-diff', '--binary', 'HEAD'],
+  ];
+  return (await Promise.all(parts.map((args) => git(path, ...args)))).join('\n');
 }
 
 /** Never forced, and only from an agent branch to the remote branch of the same name. */

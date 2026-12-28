@@ -55,23 +55,32 @@ Para actualizar, copia el nuevo `ashlar-supervisor.js` y ejecuta `systemctl --us
 
 Las claves van solo en `~/.config/ashlar-supervisor/<agente>.env`, con permisos `600` y fuera del repositorio. systemd no lee `~/.profile` ni `~/.bashrc`, y en este archivo no sustituye variables como `$HOME`: usa rutas absolutas.
 
-| Variable                        | Por defecto                               | Uso                                                                     |
-| ------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
-| `ASHLAR_URL`                    | Obligatoria                               | Dirección HTTPS del puerto de agentes                                   |
-| `ASHLAR_API_KEY`                | Obligatoria                               | API key del agente                                                      |
-| `SUPERVISOR_AGENT`              | Obligatoria                               | Slug del agente. Debe ser el de la API key                              |
-| `SUPERVISOR_CLI`                | Obligatoria                               | `claude`, `antigravity` o `hermes`                                      |
-| `NODE_EXTRA_CA_CERTS`           |                                           | Certificado de tu CA propia, en formato PEM                             |
-| `SUPERVISOR_ALLOWED_COMMANDS`   | `git` local                               | Comandos autorizados, separados por comas. Ver [Permisos](#permisos)    |
-| `SUPERVISOR_SKIP_PERMISSIONS`   | `false`                                   | Quita todos los límites. Ver [Permisos](#permisos)                      |
-| `SUPERVISOR_CLI_BIN`            | `claude`, `agy` o `hermes`                | Ruta de la CLI                                                          |
-| `SUPERVISOR_CLI_ARGS`           |                                           | Argumentos extra separados por espacios, como `--model opus`            |
-| `SUPERVISOR_REPORT`             | `false`                                   | Comenta la respuesta del agente. Ver [Respuesta](#respuesta-del-agente) |
-| `SUPERVISOR_POLL_SECONDS`       | `60`                                      | Espera entre consultas                                                  |
-| `SUPERVISOR_TIMEOUT_MINUTES`    | `60`                                      | Tiempo máximo del agente por tarea                                      |
-| `SUPERVISOR_CLEANUP_TIME`       | `03:30`                                   | Hora local de la limpieza                                               |
-| `SUPERVISOR_LOG_RETENTION_DAYS` | `30`                                      | Días que se guarda la salida de los agentes                             |
-| `SUPERVISOR_DATA_DIR`           | `~/.local/state/ashlar-supervisor/<slug>` | Worktrees, registros y estado                                           |
+| Variable                            | Por defecto                               | Uso                                                                                  |
+| ----------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| `ASHLAR_URL`                        | Obligatoria                               | Dirección HTTPS del puerto de agentes                                                |
+| `ASHLAR_API_KEY`                    | Obligatoria                               | API key del agente                                                                   |
+| `SUPERVISOR_AGENT`                  | Obligatoria                               | Slug del agente. Debe ser el de la API key                                           |
+| `SUPERVISOR_CLI`                    | Obligatoria                               | `claude`, `antigravity` o `hermes`                                                   |
+| `NODE_EXTRA_CA_CERTS`               |                                           | Certificado de tu CA propia, en formato PEM                                          |
+| `SUPERVISOR_ALLOWED_COMMANDS`       | `git` local                               | Comandos autorizados, separados por comas. Ver [Permisos](#permisos)                 |
+| `SUPERVISOR_SKIP_PERMISSIONS`       | `false`                                   | Quita todos los límites. Ver [Permisos](#permisos)                                   |
+| `SUPERVISOR_CLI_BIN`                | `claude`, `agy` o `hermes`                | Ruta de la CLI                                                                       |
+| `SUPERVISOR_CLI_ARGS`               |                                           | Argumentos extra separados por espacios, como `--model opus`                         |
+| `SUPERVISOR_REPORT`                 | `false`                                   | Comenta la respuesta del agente. Ver [Respuesta](#respuesta-del-agente)              |
+| `SUPERVISOR_PLAN_LABEL`             |                                           | Etiqueta de las tareas que solo reciben un plan. Ver [Planes](#planes)               |
+| `SUPERVISOR_REVIEW`                 | `false`                                   | Exige que Antigravity apruebe el trabajo. Ver [Revisión](#revisión-con-antigravity)  |
+| `SUPERVISOR_REVIEW_ROUNDS`          | `2`                                       | Rondas de corrección antes de bloquear la tarea                                      |
+| `SUPERVISOR_REVIEW_TIMEOUT_MINUTES` | `10`                                      | Tiempo máximo de cada revisión                                                       |
+| `SUPERVISOR_REVIEW_MODEL`           | El de `agy`                               | Modelo del revisor, según `agy models`                                               |
+| `SUPERVISOR_ANTIGRAVITY_BIN`        | `agy`                                     | Ruta de Antigravity cuando no es el agente principal                                 |
+| `SUPERVISOR_FALLBACK`               | `false`                                   | Antigravity sigue si Claude Code se queda sin cuota. Ver [Relevo](#relevo-sin-cuota) |
+| `SUPERVISOR_FALLBACK_MODEL`         | El de `agy`                               | Modelo de Antigravity en el relevo                                                   |
+| `SUPERVISOR_QUOTA_WAIT_MINUTES`     | `60`                                      | Primera espera si ninguno puede seguir                                               |
+| `SUPERVISOR_POLL_SECONDS`           | `60`                                      | Espera entre consultas                                                               |
+| `SUPERVISOR_TIMEOUT_MINUTES`        | `60`                                      | Tiempo máximo del agente por tarea                                                   |
+| `SUPERVISOR_CLEANUP_TIME`           | `03:30`                                   | Hora local de la limpieza                                                            |
+| `SUPERVISOR_LOG_RETENTION_DAYS`     | `30`                                      | Días que se guarda la salida de los agentes                                          |
+| `SUPERVISOR_DATA_DIR`               | `~/.local/state/ashlar-supervisor/<slug>` | Worktrees, registros y estado                                                        |
 
 El servicio busca los programas en `~/.local/bin`, `/usr/local/bin`, `/usr/bin` y `/bin`. Si usas otra carpeta, por ejemplo la de nvm, añade al archivo una línea `PATH=` con la lista completa.
 
@@ -92,6 +101,52 @@ Con `SUPERVISOR_REPORT=true`, el supervisor publica en la tarea la respuesta fin
 Para obtenerla, lanza Claude Code y Antigravity con `--output-format json`, así que su salida en `logs/` también es JSON. Además, da por fallida la tarea si la CLI informa de un error o si Antigravity se detiene por una acción no autorizada, aunque el código de salida sea 0. De Hermes publica toda la salida estándar.
 
 La respuesta puede incluir fragmentos de código o de archivos: la verá cualquiera con acceso al tablero.
+
+## Planes
+
+Con `SUPERVISOR_PLAN_LABEL=plan`, las tareas con la etiqueta `plan` no se implementan. El agente lee el código sin poder modificarlo, publica un plan como comentario y la tarea pasa a «Bloqueado», sin rama ni PR.
+
+- **Para implementarlo:** responde en los comentarios si quieres cambios, quita la etiqueta y mueve la tarea a «Por hacer». El agente recibe el plan y los comentarios; si se contradicen, manda lo que hayas escrito después del plan.
+- **Para otra versión del plan:** comenta, deja la etiqueta y mueve la tarea a «Por hacer».
+
+Claude Code solo dispone de `Read`, `Glob` y `Grep`, sin servidores MCP. En Antigravity se deniegan la escritura, los comandos y MCP. Si aun así cambia el worktree, el plan se descarta. Con Hermes no se puede garantizar, así que la tarea se bloquea sin lanzarlo. En solo lectura, `SUPERVISOR_SKIP_PERMISSIONS` no se aplica.
+
+## Revisión con Antigravity
+
+Con `SUPERVISOR_REVIEW=true`, nada se publica sin que Antigravity lo apruebe:
+
+1. El agente implementa la tarea y el supervisor hace commit.
+2. `agy` la revisa en una sesión nueva. Recibe la tarea, los comentarios, el diff completo y los ficheros tocados.
+3. Si pide cambios, el agente los corrige en su misma sesión, si se puede continuar, y `agy` vuelve a revisar.
+4. Con su aprobación, el supervisor sube la rama, abre el PR y mueve la tarea a «Por revisar».
+
+Cada veredicto queda como comentario. La tarea pasa a «Bloqueado», con el trabajo en el worktree, si:
+
+- se agotan las rondas de corrección: el comentario incluye los puntos pendientes;
+- la revisión falla o caduca dos veces seguidas: **nunca cuenta como aprobada**;
+- el diff no cabe en una revisión, unos 150 KB con la tarea. Los ficheros completos que no caben se omiten y se avisa al revisor.
+
+Un «aprobado» que enumera fallos de gravedad alta o media, o algo que falta, cuenta como petición de cambios. Solo se publica el commit aprobado: si la rama cambia después, la tarea se bloquea.
+
+`agy` trabaja en una carpeta vacía y sin ninguna herramienta de archivos, comandos, web por URL o MCP. No puede tocar el worktree ni leer tus claves, y tampoco ejecuta los tests. El código se envía al proveedor del modelo.
+
+Si el servicio se reinicia durante una revisión o una corrección, la repite y sigue por la misma ronda. Si mueves o reasignas la tarea entre rondas, el supervisor la deja como está.
+
+Requiere la sesión de `agy` iniciada con el usuario del servicio: `agy login`. Si el agente principal es Antigravity, no hay revisor independiente: la tarea va a «Por revisar» con el aviso «sin revisión independiente», también en el PR.
+
+## Relevo sin cuota
+
+Con `SUPERVISOR_FALLBACK=true` y `SUPERVISOR_CLI=claude`, si Claude Code se queda sin cuota, Antigravity continúa en el mismo worktree. Recibe la tarea, los comentarios, `git status` y el diff. Funciona también durante una corrección y al preparar un plan.
+
+- **Si termina:** no hay un revisor independiente, así que la tarea va a «Por revisar» con el aviso «sin revisión independiente», también en el PR. Los ficheros prohibidos se comprueban igual.
+- **Si tampoco tiene cuota o falla:** la tarea vuelve a «Por hacer» con el mismo agente y un único comentario. Se reintenta tras una hora, y la espera se duplica cada vez, hasta 24 horas. Sin cuota en ninguno, esperan todas las tareas.
+- **Si deja trabajo a medias y lo termina Claude Code:** Antigravity lo revisa, y el veredicto avisa de que la revisión no es del todo independiente.
+
+Las esperas sobreviven a los reinicios. Para reintentar ya, detén el servicio, borra `waits.json` de la carpeta de datos y arráncalo.
+
+Antigravity solo puede ejecutar los comandos de `SUPERVISOR_ALLOWED_COMMANDS`, y nunca `git push` ni `gh`. No hereda `SUPERVISOR_SKIP_PERMISSIONS` ni `SUPERVISOR_CLI_ARGS`. Si intenta otro comando se detiene, y cuenta como fallo: incluye en la lista los de tus tests.
+
+La cuota agotada se reconoce por los mensajes de error de cada CLI, que pueden cambiar entre versiones. Si no se reconoce, la tarea se bloquea como con cualquier otro fallo.
 
 ## Permisos
 
@@ -126,6 +181,19 @@ Cada elemento autoriza ese comando con cualquier argumento. No se admiten `git p
 - **Hermes:** no tiene una lista cerrada equivalente. Sin interacción bloquea los comandos que considera peligrosos, y su documentación da a entender que ejecuta los demás sin preguntar. `command_allowlist`, en `~/.hermes/config.yaml`, solo exime de ese bloqueo. Trátalo como un agente con acceso amplio.
 
 La lista evita errores, pero **no aísla al agente**. Si autorizas `npm test`, puede ejecutar cualquier código escribiéndolo antes en un test.
+
+### Ficheros prohibidos
+
+Antes de subir la rama, el supervisor revisa los cambios pendientes y **todos los commits** que no están en la base. No publica nada si alguno añade o modifica:
+
+- `.env` y sus variantes, salvo `.env.example`;
+- claves, como `id_ed25519`, `*.pem` o `*.key`;
+- credenciales, como `credentials.json`, `secrets.yml`, `.npmrc` o `.netrc`;
+- `.claude/` y `.mcp.json`, porque pueden ejecutar comandos.
+
+La tarea pasa a «Bloqueado» con la lista de ficheros, sin su contenido y sin la respuesta del agente. Siempre está activo. Se guía por los nombres: no detecta una clave escrita dentro de otro archivo.
+
+Borrar el fichero en un commit nuevo no basta, porque seguiría en el historial. Rehaz los commits de la rama en el worktree antes de reintentar la tarea. Si el cambio era legítimo, publícalo tú.
 
 ### Riesgo de `SUPERVISOR_SKIP_PERMISSIONS=true`
 

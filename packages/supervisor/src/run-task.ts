@@ -1,27 +1,15 @@
-import { PRIORITIES, type TaskSummary } from '@ashlar/shared';
-import { existsSync } from 'node:fs';
-import { appendFile, readFile, rm } from 'node:fs/promises';
+import { PRIORITIES, type Task, type TaskSummary } from '@ashlar/shared';
 import { isAbsolute, join } from 'node:path';
-import { type AgentCommand, agentEnv, buildPrompt, runAgent } from './agents.ts';
-import { type Api, isLost, isRejected } from './api.ts';
-import type { Config } from './config.ts';
+import { buildPrompt, supportsReadOnly, TAKE_OVER_PROMPT_BYTES } from './agents.ts';
+import { isRejected } from './api.ts';
+import type { Deps } from './deps.ts';
+import { finishPostponing, giveBack, handBack, postpone, publish } from './finish.ts';
 import * as git from './git.ts';
-import type { PullRequest } from './github.ts';
-import { type Log, messageOf } from './log.ts';
-import { type AgentOutput, formatAnswer, parseOutput } from './output.ts';
-import type { Store, TaskState } from './state.ts';
-
-export interface Deps {
-  config: Config;
-  api: Api;
-  store: Store;
-  log: Log;
-  signal: AbortSignal;
-  command: (prompt: string) => AgentCommand;
-  openPullRequest: (repo: string, pr: PullRequest) => Promise<string>;
-}
-
-const MAX_PUBLISH_ATTEMPTS = 5;
+import { type AgentRun, answerOf, commitWork, launch, withFallback, withLog } from './launch.ts';
+import { messageOf } from './log.ts';
+import { formatPlan } from './output.ts';
+import { deliver, fix, review } from './review-task.ts';
+import { EVERY_TASK, type TaskState } from './state.ts';
 
 /** Does one unit of work: resumes the pending task or takes a new one. False if there is none. */
 export async function step(deps: Deps): Promise<boolean> {
@@ -33,6 +21,14 @@ export async function step(deps: Deps): Promise<boolean> {
     await giveBack(deps, pending, 'El supervisor se reinició mientras el agente trabajaba.');
   } else if (pending.phase === 'publishing') {
     await publish(deps, pending);
+  } else if (pending.phase === 'reviewing') {
+    await review(deps, pending);
+  } else if (pending.phase === 'fixing') {
+    await fix(deps, pending);
+  } else if (pending.phase === 'postponing') {
+    await finishPostponing(deps, pending);
+  } else if (pending.phase === 'planned') {
+    await publishPlan(deps, pending);
   } else {
     await giveBack(deps, pending, pending.reason ?? 'Motivo desconocido.');
   }
@@ -44,7 +40,12 @@ const byPriority = (a: TaskSummary, b: TaskSummary) =>
 
 async function takeNext(deps: Deps): Promise<boolean> {
   const { api, config, store, log } = deps;
-  const tasks = (await api.todo(config.agent)).sort(byPriority);
+  const { waits } = store;
+  const isWaiting = (key: string) => (waits[key]?.until ?? 0) > Date.now();
+  if (isWaiting(EVERY_TASK)) return false;
+  const tasks = (await api.todo(config.agent))
+    .filter(({ key }) => !isWaiting(key))
+    .sort(byPriority);
   if (tasks.length === 0) return false;
   const boards = new Map((await api.boards()).map((board) => [board.key, board]));
 
@@ -100,43 +101,32 @@ async function claimAndRun(deps: Deps, state: TaskState): Promise<boolean> {
   store.save({ ...state, phase: 'running' });
   log('info', 'task_claimed', { task: state.task, branch: state.branch });
 
-  const logFile = join(
-    store.logs,
-    `${state.task}-${new Date().toISOString().replace(/:/g, '')}.log`,
-  );
-  const outputFile = config.report ? `${logFile}.out` : undefined;
+  const isPlan = ({ name }: { name: string }) =>
+    name.toLowerCase() === config.planLabel?.toLowerCase();
+  if (task.labels.some(isPlan)) await plan(deps, state, task);
+  else await implement(deps, state, task);
+  return true;
+}
+
+async function implement(deps: Deps, state: TaskState, task: Task): Promise<void> {
+  const { api } = deps;
   let failure: string | null;
-  let report: string | undefined;
+  let run: AgentRun | undefined;
   try {
     await git.prepareWorktree(state.repo, state.worktree, state.branch, state.base);
     await api.setBranch(state.task, { branch: state.branch });
-    const prompt = buildPrompt(task, await api.comments(state.task), state.branch);
-    log('info', 'agent_started', { task: state.task, cli: config.cli, logFile });
-    const result = await runAgent(deps.command(prompt), {
-      cwd: state.worktree,
-      env: agentEnv(process.env, join(store.dir, 'no-credentials')),
-      logFile,
-      outputFile,
-      timeoutMs: config.timeoutMs,
-      signal: deps.signal,
-    });
-    const output = outputFile ? await collectOutput(config.cli, outputFile, logFile) : null;
-    report = (output && formatAnswer(config.cli, output.answer)) ?? undefined;
-    log('info', 'agent_finished', {
-      task: state.task,
-      ...result,
-      ...(output?.sessionId && { session: output.sessionId }),
-    });
-    if (result.status === 'timeout') {
-      failure = `El agente superó el tiempo máximo de ${config.timeoutMs / 60_000} minutos.`;
-    } else if (result.status === 'aborted') {
-      failure = 'El supervisor se detuvo mientras el agente trabajaba.';
-    } else if (result.code !== 0) {
-      failure = `El agente terminó con el código ${result.code ?? 'desconocido'}.`;
-    } else if (output?.error) {
-      failure = output.error;
-    } else {
-      await git.commitPending(state.worktree, state.branch, `${state.task}: ${state.title}`);
+    const comments = await api.comments(state.task);
+    run = await launch(deps, state, buildPrompt(task, comments, state.branch));
+    run = await withFallback(deps, state, run, async () =>
+      buildPrompt(task, comments, state.branch, { maxBytes: TAKE_OVER_PROMPT_BYTES }),
+    );
+    failure = run.failure;
+    if (!failure) {
+      failure = await commitWork(state);
+      // The answer could quote what the forbidden files contain.
+      if (failure) run.answer = '';
+    }
+    if (!failure) {
       const worked = await git.hasNewWork(state.repo, state.branch, state.base);
       failure = worked ? null : 'El agente terminó sin hacer cambios.';
     }
@@ -144,112 +134,67 @@ async function claimAndRun(deps: Deps, state: TaskState): Promise<boolean> {
     failure = messageOf(error);
   }
 
+  if (run?.postpone) return postpone(deps, state, run);
   if (failure) {
-    await giveBack(deps, { ...state, report }, `${failure}\n\nSalida del agente: \`${logFile}\``);
-  } else {
-    const ready: TaskState = { ...state, phase: 'publishing', report };
-    store.save(ready);
-    await publish(deps, ready);
+    return giveBack(deps, { ...state, report: answerOf(deps, run) }, withLog(failure, run));
   }
-  return true;
+  await deliver(deps, state, run!);
 }
 
-/** Reads the standard output of the agent and moves it to its log, which is the file people read. */
-async function collectOutput(
-  cli: Config['cli'],
-  outputFile: string,
-  logFile: string,
-): Promise<AgentOutput> {
-  // Without the file, the supervisor stopped before starting the agent.
-  const stdout = existsSync(outputFile) ? await readFile(outputFile, 'utf8') : '';
-  await appendFile(logFile, stdout);
-  await rm(outputFile, { force: true });
-  return parseOutput(cli, stdout);
-}
-
-/** Publishes the answer of the agent, once. */
-async function publishReport({ api, store, log }: Deps, state: TaskState): Promise<TaskState> {
-  if (!state.report || state.reported) return state;
-  try {
-    await api.comment(state.task, state.report);
-  } catch (error) {
-    if (!isLost(error)) throw error;
-    log('warn', 'task_lost', { task: state.task, reason: messageOf(error) });
+/** Only reads the code: nothing is committed or pushed, and the task gets no branch. */
+async function plan(deps: Deps, state: TaskState, task: Task): Promise<void> {
+  const { api, config, store } = deps;
+  if (!supportsReadOnly(config.cli)) {
+    const reason = `La CLI ${config.cli} no permite trabajar en solo lectura, así que no puede hacer planes.`;
+    return giveBack(deps, state, reason);
   }
-  const reported = { ...state, reported: true };
-  store.save(reported);
-  return reported;
-}
-
-/** Every step can be repeated, so an interrupted publication starts again from the top. */
-async function publish(deps: Deps, ready: TaskState): Promise<void> {
-  const { api, config, store, log } = deps;
-  const state = await publishReport(deps, ready);
-  let prUrl: string;
+  let failure: string | null;
+  let run: AgentRun | undefined;
+  let text: string | null = null;
   try {
-    await git.pushBranch(state.repo, state.branch);
-    prUrl = await deps.openPullRequest(state.repo, {
-      branch: state.branch,
-      base: state.base,
-      title: `${state.task}: ${state.title}`,
-      body: `Tarea ${state.task}. Abierto por ashlar-supervisor con el agente ${config.agent}.`,
-    });
-  } catch (error) {
-    const attempts = state.attempts + 1;
-    if (attempts >= MAX_PUBLISH_ATTEMPTS) {
-      const reason = `No se pudo publicar la rama \`${state.branch}\`: ${messageOf(error)}`;
-      return giveBack(deps, state, reason);
+    await git.prepareWorktree(state.repo, state.worktree, state.branch, state.base);
+    const comments = await api.comments(state.task);
+    const prompt = buildPrompt(task, comments, state.branch, { planning: true });
+    const before = await git.snapshot(state.worktree);
+    run = await launch(deps, state, prompt, { readOnly: true });
+    const again = { planning: true, maxBytes: TAKE_OVER_PROMPT_BYTES };
+    run = await withFallback(
+      deps,
+      state,
+      run,
+      async () => buildPrompt(task, comments, state.branch, again),
+      { readOnly: true },
+    );
+    failure = run.failure;
+    if ((await git.snapshot(state.worktree)) !== before) {
+      failure = 'El agente modificó el worktree mientras preparaba el plan.';
+      run.postpone = false;
     }
-    store.save({ ...state, attempts });
-    throw error;
+    text = formatPlan(run.cli, run.answer, config.planLabel!);
+    if (!text) failure ??= 'El agente terminó sin escribir un plan.';
+  } catch (error) {
+    failure = messageOf(error);
   }
+
+  if (run?.postpone) return postpone(deps, state, run);
+  if (failure) {
+    return giveBack(deps, { ...state, report: answerOf(deps, run) }, withLog(failure, run));
+  }
+  const ready: TaskState = { ...state, phase: 'planned', report: text! };
+  store.save(ready);
+  await publishPlan(deps, ready);
+}
+
+async function publishPlan(deps: Deps, state: TaskState): Promise<void> {
+  // Without work of its own, the branch would only get old while the plan is discussed.
   try {
-    const task = await api.setBranch(state.task, { branch: state.branch, prUrl });
-    // If a person moved or reassigned the task in the meantime, their decision stands.
-    if (task.status.category === 'in_progress' && task.assignee?.slug === config.agent) {
-      if (!(await api.moveToReview(task))) {
-        const why = 'La tarea sigue en curso porque el tablero no tiene un estado de revisión.';
-        await api.comment(
-          state.task,
-          `He terminado y el PR está listo para revisar: ${prUrl}\n\n${why}`,
-        );
-      }
+    if (!(await git.hasNewWork(state.repo, state.branch, state.base))) {
+      await git.deleteLocal(state.repo, state.branch, deps.store.worktrees);
     }
   } catch (error) {
-    if (!isLost(error)) throw error;
-    log('warn', 'task_lost', { task: state.task, reason: messageOf(error) });
+    deps.log('info', 'worktree_kept', { task: state.task, reason: messageOf(error) });
   }
-  store.clear();
-  log('info', 'task_published', { task: state.task, prUrl });
-}
-
-/**
- * Explains the failure and blocks the task until a person moves it. Without a blocked status
- * it is released instead: it goes back to "to do" unassigned, so it is not retried either.
- */
-async function giveBack(deps: Deps, state: TaskState, reason: string): Promise<void> {
-  const { api, config, store, log } = deps;
-  const returning: TaskState = { ...state, phase: 'returning', reason };
-  store.save(returning);
-  log('error', 'task_failed', { task: state.task, reason });
-  try {
-    const task = await api.task(state.task);
-    if (task.assignee?.slug === config.agent) {
-      if (!returning.commented) {
-        const kept = `El trabajo sin publicar, si lo hay, sigue en \`${state.worktree}\`.`;
-        const parts = [`No he podido terminar la tarea. ${reason}`, kept];
-        if (state.report && !state.reported) parts.push(state.report);
-        await api.comment(state.task, parts.join('\n\n'));
-        store.save({ ...returning, commented: true });
-      }
-      // If a person already moved it, their decision stands.
-      if (task.status.category === 'in_progress' && !(await api.block(task))) {
-        await api.release(state.task);
-      }
-    }
-  } catch (error) {
-    if (!isLost(error)) throw error;
-    log('warn', 'task_lost', { task: state.task, reason: messageOf(error) });
-  }
-  store.clear();
+  await handBack(deps, state, state.report!);
+  deps.store.clearWaits(state.task, EVERY_TASK);
+  deps.log('info', 'plan_published', { task: state.task });
 }

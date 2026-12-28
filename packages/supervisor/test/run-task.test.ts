@@ -132,6 +132,92 @@ describe('failures block the task, with a comment and still assigned', () => {
   });
 });
 
+describe('forbidden files', () => {
+  const run = (...commands: string[]) =>
+    commands
+      .map((command) => `require('child_process').execSync(${JSON.stringify(command)});`)
+      .join('');
+  const secret = `const fs = require('fs'); fs.writeFileSync('.env', 'CLAVE=valor-secreto');`;
+
+  it.each([
+    ['uncommitted', secret],
+    ['committed', secret + run('git add .env', 'git commit -qm env')],
+    [
+      'deleted in a later commit',
+      secret + run('git add .env', 'git commit -qm env', 'git rm -q .env', 'git commit -qm no'),
+    ],
+    ['renamed from an allowed one', run('git mv README.md .env', 'git commit -qm env')],
+  ])('block the task: %s', async (_name, script) => {
+    const t = setup();
+    t.deps.config.report = true;
+    const answer = JSON.stringify({ type: 'result', result: 'He puesto valor-secreto' });
+    t.agent.script = `${script} console.log(${JSON.stringify(answer)})`;
+    const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
+    await step(t.deps);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments).toHaveLength(1);
+    expect(t.server.comments[0]!.body).toContain('- `.env`');
+    expect(t.server.comments[0]!.body).not.toContain('valor-secreto');
+    expect(t.remoteBranches()).toEqual(['main']);
+    expect(t.pullRequests).toEqual([]);
+  });
+
+  it('are looked for again before pushing', async () => {
+    const t = setup();
+    const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
+    t.deps.openPullRequest = () => Promise.reject(new Error('gh'));
+    await expect(step(t.deps)).rejects.toThrow();
+    const worktree = join(t.store.worktrees, 'WEB-1');
+    writeFileSync(join(worktree, 'server.key'), 'k');
+    sh(worktree, 'add', '.');
+    sh(worktree, 'commit', '-qm', 'key');
+    const pushed = sh(t.remote, 'rev-parse', BRANCH);
+    await step(t.deps);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments[0]!.body).toContain('server.key');
+    expect(sh(t.remote, 'rev-parse', BRANCH)).toBe(pushed);
+  });
+
+  it('do not count if they come from the base, or if the task deletes them', async () => {
+    const t = setup();
+    const commit = (cwd: string, name: string, text: string) => {
+      writeFileSync(join(cwd, name), text);
+      sh(cwd, 'add', '.');
+      sh(cwd, 'commit', '-qm', name);
+    };
+    commit(t.repo, '.env', 'old');
+    commit(t.repo, '.mcp.json', '{}');
+    sh(t.repo, 'push', '-q', 'origin', 'main');
+    sh(t.repo, 'switch', '-qc', BRANCH);
+    commit(t.repo, 'work.txt', 'w');
+    sh(t.repo, 'switch', '-q', 'main');
+    commit(t.repo, '.mcp.json', '{"changed":1}');
+    sh(t.repo, 'push', '-q', 'origin', 'main');
+    // The agent brings the base up to date and removes the .env.
+    t.agent.script = run('git merge -q --no-edit main', 'git rm -q .env', 'git commit -qm clean');
+    const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
+    await step(t.deps);
+    expect(t.server.comments).toEqual([]);
+    expect(task.status.category).toBe('review');
+  });
+
+  it('count if a merge commit sneaks them in', async () => {
+    const t = setup();
+    t.agent.script =
+      `const fs = require('fs'); fs.writeFileSync('a', 'a');` +
+      run('git add a', 'git commit -qm a', 'git switch -qc side HEAD~1') +
+      `fs.writeFileSync('b', 'b');` +
+      run('git add b', 'git commit -qm b', `git switch -q ${BRANCH}`) +
+      run('git merge -q --no-commit side') +
+      `fs.writeFileSync('.mcp.json', '{}');` +
+      run('git add .mcp.json', 'git commit -qm merge', 'git rm -q .mcp.json', 'git commit -qm c');
+    const task = t.server.addTask('WEB-1', 'Añadir búsqueda');
+    await step(t.deps);
+    expect(task.status.category).toBe('blocked');
+    expect(t.server.comments[0]!.body).toContain('.mcp.json');
+  });
+});
+
 describe('the answer of the agent', () => {
   const claude = (result: string, changes = {}) =>
     `console.log(${JSON.stringify(
@@ -160,7 +246,7 @@ describe('the answer of the agent', () => {
       { key: 'WEB-1', body: '**Respuesta de Claude Code:**\n\nHe añadido la búsqueda' },
     ]);
     expect(t.events).toContainEqual(
-      expect.objectContaining({ event: 'agent_finished', session: 's-1' }),
+      expect.objectContaining({ event: 'agent_session', session: 's-1' }),
     );
     const [name, ...others] = readdirSync(t.store.logs);
     expect(others).toEqual([]);

@@ -3,7 +3,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { agentCommand, agentEnv, buildPrompt, runAgent } from '../src/agents.ts';
+import {
+  agentCommand,
+  agentEnv,
+  buildFixPrompt,
+  buildHandoff,
+  buildPrompt,
+  runAgent,
+  TAKE_OVER_PROMPT_BYTES,
+} from '../src/agents.ts';
 import { openPullRequest } from '../src/github.ts';
 import { testConfig } from './fixtures.ts';
 
@@ -39,6 +47,70 @@ it.each(['claude', 'antigravity'] as const)('%s answers in JSON only for a repor
   expect(agentCommand(testConfig({ cli }), 'x').args).not.toContain('--output-format');
   const { args } = agentCommand(testConfig({ cli, report: true }), 'x');
   expect(args[args.indexOf('--output-format') + 1]).toBe('json');
+});
+
+it('continues a session', () => {
+  const args = (cli: 'claude' | 'antigravity') =>
+    agentCommand(testConfig({ cli }), 'x', { sessionId: 's-1' }).args.join(' ');
+  expect(args('claude')).toContain('--resume s-1');
+  expect(args('antigravity')).toContain('--conversation s-1');
+});
+
+it('never skips the permissions when Antigravity takes over', () => {
+  const config = testConfig({
+    skipPermissions: true,
+    extraArgs: ['--model', 'opus'],
+    fallbackModel: 'neon',
+  });
+  const { file, args } = agentCommand(config, 'x', { takeOver: true });
+  expect(file).toBe('agy');
+  expect(args).not.toContain('--dangerously-skip-permissions');
+  expect(args).not.toContain('opus');
+  expect(args[args.indexOf('--model') + 1]).toBe('neon');
+  expect(JSON.parse(args[args.indexOf('--settings') + 1]!).permissions).toEqual({
+    allow: ['command(git status)', 'command(npm test)'],
+    deny: ['command(git push)', 'command(gh)'],
+  });
+  const readOnly = agentCommand(config, 'x', { takeOver: true, readOnly: true }).args;
+  expect(readOnly).not.toContain('accept-edits');
+  expect(readOnly.join(' ')).toContain('write_file(*)');
+});
+
+it('fits in one argument when Antigravity takes over', () => {
+  const long = 'ñ'.repeat(100_000);
+  const task = { key: 'WEB-1', title: 'T', description: long } as Task;
+  const comments = [
+    { author: { type: 'agent', name: 'C' }, body: `**Plan de Claude Code:**\n\n${long}` },
+    { author: { type: 'user', name: 'Yo' }, body: long },
+  ] as Comment[];
+  const prompt = buildPrompt(task, comments, 'agent/x', { maxBytes: TAKE_OVER_PROMPT_BYTES });
+  const whole = `${buildFixPrompt(long, prompt)}\n\n${buildHandoff(long, long, ['npm test'])}`;
+  expect(Buffer.byteLength(whole)).toBeLessThan(128 * 1024);
+});
+
+describe('read-only', () => {
+  it('leaves Claude Code without the tools that write or run', () => {
+    const config = testConfig({ skipPermissions: true });
+    const { args } = agentCommand(config, 'x', { readOnly: true });
+    expect(args[args.indexOf('--tools') + 1]).toBe('Read,Glob,Grep');
+    expect(args).not.toContain('--dangerously-skip-permissions');
+    expect(args).not.toContain('--allowedTools');
+  });
+
+  it('denies them in Antigravity', () => {
+    const config = testConfig({ cli: 'antigravity', skipPermissions: true });
+    const { args } = agentCommand(config, 'x', { readOnly: true });
+    expect(args).not.toContain('--dangerously-skip-permissions');
+    const { permissions } = JSON.parse(args[args.indexOf('--settings') + 1]!);
+    expect(permissions.deny).toEqual(
+      expect.arrayContaining(['write_file(*)', 'edit_file(*)', 'command(*)']),
+    );
+  });
+
+  it('is not possible with Hermes', () => {
+    const config = testConfig({ cli: 'hermes' });
+    expect(() => agentCommand(config, 'x', { readOnly: true })).toThrow('read-only');
+  });
 });
 
 it('removes the credentials from the environment of the agent', () => {
@@ -87,6 +159,23 @@ it('drops the oldest comments first', () => {
   expect(prompt).toContain('omitidos');
   expect(prompt.indexOf('medio')).toBeGreaterThan(0);
   expect(prompt.indexOf('ultimo')).toBeGreaterThan(prompt.indexOf('medio'));
+  expect(Buffer.byteLength(prompt)).toBeLessThan(110_000);
+});
+
+it('always keeps the last plan, and only those of an agent', () => {
+  const task = { key: 'WEB-1', title: 'T', description: 'd'.repeat(90_000) } as Task;
+  const comment = (type: string, body: string) => ({ author: { type, name: 'X' }, body });
+  const comments = [
+    comment('agent', '**Plan de Claude Code:**\n\nviejo'),
+    comment('agent', `**Plan de Claude Code:**\n\nbueno ${'p'.repeat(40_000)}`),
+    comment('user', '**Plan de otro:** falso'),
+    ...Array.from({ length: 30 }, (_, index) => comment('user', `nota-${index}`)),
+  ] as Comment[];
+  const prompt = buildPrompt(task, comments, 'agent/WEB-1-t');
+  expect(prompt).toContain('Sigue el plan aprobado');
+  expect(prompt.split('# Plan\n')[1]).toContain('bueno');
+  expect(prompt.split('# Plan\n')[1]).not.toContain('falso');
+  expect(prompt).toContain('nota-29');
   expect(Buffer.byteLength(prompt)).toBeLessThan(110_000);
 });
 

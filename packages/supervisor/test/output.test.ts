@@ -19,6 +19,22 @@ describe('output of each CLI', () => {
     expect(parseOutput('antigravity', '[]')).toEqual({ answer: '[]' });
   });
 
+  it('tells apart the lack of quota', () => {
+    const quota = (cli: 'claude' | 'antigravity', json: object) =>
+      parseOutput(cli, JSON.stringify(json)).quota;
+    const failed = { ...claude, is_error: true };
+    expect(
+      quota('claude', { ...failed, result: "You've hit your session limit · resets 3am" }),
+    ).toBe(true);
+    expect(quota('claude', { ...failed, result: 'Claude AI usage limit reached' })).toBe(true);
+    expect(quota('claude', { ...failed, api_error_status: 429 })).toBe(true);
+    expect(quota('claude', { ...failed, result: 'API Error: 500' })).toBe(false);
+    // The task itself can be about limits.
+    expect(quota('claude', { ...claude, result: 'usage limit reached' })).toBeUndefined();
+    expect(quota('antigravity', { status: 'ERROR', error: 'RESOURCE_EXHAUSTED' })).toBe(true);
+    expect(quota('antigravity', { status: 'ERROR', error: 'sin red' })).toBe(false);
+  });
+
   it('finds the errors of Antigravity, which may exit with 0', () => {
     const parse = (changes: object) =>
       parseOutput('antigravity', JSON.stringify({ ...agy, ...changes }));

@@ -4,10 +4,11 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onTestFinished } from 'vitest';
+import type { AgentOptions } from '../src/agents.ts';
 import { Api } from '../src/api.ts';
 import type { Config } from '../src/config.ts';
 import type { PullRequest } from '../src/github.ts';
-import type { Deps } from '../src/run-task.ts';
+import type { Deps } from '../src/deps.ts';
 import { Store } from '../src/state.ts';
 
 export const sh = (cwd: string, ...args: string[]) =>
@@ -47,6 +48,7 @@ interface FakeTask {
   version: number;
   status: { name: string; category: string };
   assignee: { type: string; slug: string; name: string } | null;
+  labels: { name: string }[];
 }
 
 const STATUSES = ['todo', 'blocked', 'in_progress', 'review', 'done'].map((category) => ({
@@ -55,13 +57,15 @@ const STATUSES = ['todo', 'blocked', 'in_progress', 'review', 'done'].map((categ
   category,
 }));
 
+const AGENT = { type: 'agent', name: 'Claude Code' };
+
 export const statusOf = (category: string) =>
   STATUSES.find((status) => status.category === category)!;
 
 /** In-memory version of the endpoints the supervisor uses. */
 export class FakeServer {
   tasks: FakeTask[] = [];
-  comments: { key: string; body: string }[] = [];
+  comments: { key: string; body: string; author?: { type: string; name: string } }[] = [];
   due: Record<string, unknown>[] = [];
   results: Record<string, unknown>[] = [];
   calls: string[] = [];
@@ -84,6 +88,7 @@ export class FakeServer {
       version: 1,
       status: statusOf('todo'),
       assignee: { type: 'agent', slug: 'claude-code', name: 'Claude Code' },
+      labels: [],
       ...changes,
     };
     this.tasks.push(task);
@@ -153,7 +158,9 @@ export class FakeServer {
         task.status = STATUSES.find(({ id }) => id === body.status)!;
         return task;
       case 'GET /tasks/:key/comments':
-        return [];
+        return this.comments
+          .filter((comment) => comment.key === key)
+          .map(({ body: text, author }) => ({ body: text, author: author ?? AGENT }));
       case 'POST /tasks/:key/comments':
         this.comments.push({ key, body: body.body! });
         return { id: '1' };
@@ -175,6 +182,12 @@ export const testConfig = (changes: Partial<Config> = {}): Config => ({
   skipPermissions: false,
   allowedCommands: ['git status', 'npm test'],
   report: false,
+  review: false,
+  fallback: false,
+  quotaWaitMs: 3_600_000,
+  reviewRounds: 2,
+  reviewTimeoutMs: 30_000,
+  antigravityBin: 'agy',
   pollMs: 10,
   timeoutMs: 30_000,
   cleanupTime: '03:30',
@@ -191,16 +204,27 @@ export function setup() {
   const stop = new AbortController();
   const pullRequests: PullRequest[] = [];
   const events: { event: string; [field: string]: unknown }[] = [];
-  const agent = { script: `require('fs').writeFileSync('new.txt', 'x')`, prompts: [] as string[] };
+  const agent = {
+    script: `require('fs').writeFileSync('new.txt', 'x')`,
+    prompts: [] as string[],
+    options: [] as AgentOptions[],
+  };
+  const reviewer = { scripts: [] as string[], messages: [] as string[] };
   const deps: Deps = {
     config: testConfig({ dataDir: store.dir }),
     api: server.api(),
     store,
     log: (level, event, fields) => events.push({ level, event, ...fields }),
     signal: stop.signal,
-    command: (prompt) => {
+    command: (prompt, options = {}) => {
       agent.prompts.push(prompt);
+      agent.options.push(options);
       return { file: process.execPath, args: ['-e', agent.script], input: prompt };
+    },
+    reviewCommand: (message) => {
+      reviewer.messages.push(message);
+      const script = reviewer.scripts.shift() ?? 'process.exit(9)';
+      return { file: process.execPath, args: ['-e', script], input: message };
     },
     openPullRequest: async (_repo, pr) => {
       pullRequests.push(pr);
@@ -209,5 +233,16 @@ export function setup() {
   };
   const remoteBranches = () =>
     sh(fixture.remote, 'for-each-ref', '--format=%(refname:short)').split('\n');
-  return { ...fixture, server, store, stop, pullRequests, events, agent, deps, remoteBranches };
+  return {
+    ...fixture,
+    server,
+    store,
+    stop,
+    pullRequests,
+    events,
+    agent,
+    reviewer,
+    deps,
+    remoteBranches,
+  };
 }
