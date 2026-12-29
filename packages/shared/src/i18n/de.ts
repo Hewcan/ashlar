@@ -125,6 +125,8 @@ export const de: Messages = {
     lightMode: 'Zum hellen Modus wechseln',
     logOut: 'Abmelden',
     allBoards: 'Alle Boards',
+    search: 'Suchen',
+    inbox: 'Zu prüfen und blockiert',
     settings: 'Allgemeine Einstellungen',
   },
   tabs: {

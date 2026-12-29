@@ -125,6 +125,8 @@ export const fr: Messages = {
     lightMode: 'Passer en mode clair',
     logOut: 'Se déconnecter',
     allBoards: 'Tous les tableaux',
+    search: 'Rechercher',
+    inbox: 'À réviser et bloquées',
     settings: 'Réglages généraux',
   },
   tabs: {
