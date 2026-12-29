@@ -22,7 +22,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "oxlint && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e:local": "node --import tsx e2e/local.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",

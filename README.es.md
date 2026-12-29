@@ -108,6 +108,8 @@ npm run dev:web      # http://localhost:5173
 
 Entra como `admin` con la `ADMIN_PASSWORD` que hayas puesto. Antes de subir cambios, ejecuta `npm run lint`, `npm run typecheck` y `npm test` (necesita `db:up`).
 
+`npm run e2e:local` ejecuta los tests de Playwright contra una instancia desechable, con su propia base de datos y puertos libres. No necesita `.env` y admite los argumentos de `playwright test`, como `npm run e2e:local -- e2e/kanban.spec.ts`. Instala el navegador una vez con `npx playwright install chromium`. Git ignora `e2e/*.local.spec.ts`, para specs temporales como uno que guarde capturas en `test-results/`.
+
 ### Estructura
 
 | Ruta              | Contenido                                           |

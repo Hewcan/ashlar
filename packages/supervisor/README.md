@@ -205,6 +205,24 @@ Cada elemento autoriza ese comando con cualquier argumento. No se admiten `git p
 
 La lista evita errores, pero **no aísla al agente**. Si autorizas `npm test`, puede ejecutar cualquier código escribiéndolo antes en un test.
 
+#### Playwright y servidores de desarrollo
+
+Para que el agente pruebe la interfaz de Ashlar, autoriza `npm run e2e:local`. Levanta una instancia desechable, sin `.env` ni secretos reales, ejecuta Playwright contra ella y borra la base de datos al acabar, también si falla:
+
+```bash
+npm run e2e:local                                    # Todos los tests
+npm run e2e:local -- e2e/kanban.spec.ts              # Un spec
+npm run e2e:local -- e2e/captura.local.spec.ts       # Un spec temporal: git ignora *.local.spec.ts
+```
+
+- **Capturas:** el spec las guarda con `page.screenshot({ path: 'test-results/captura.png' })`. El agente las abre con su herramienta de lectura. Cada ejecución vacía `test-results/`.
+- **Requisitos en la VM:** Docker accesible para el usuario del servicio y los navegadores, con `npx playwright install --with-deps chromium`.
+- **Varias a la vez:** usa puertos libres y una base de datos por carpeta, así que no choca con otros worktrees ni con los servidores de desarrollo. Una segunda ejecución en la misma carpeta termina con un error.
+- **PostgreSQL:** usa el de `npm run db:up`. Si no estaba en marcha, lo arranca y lo detiene al acabar, salvo que alguien más lo esté usando.
+- **Si se mata el proceso con `SIGKILL`,** la base de datos `ashlar_e2e_…` queda hasta la siguiente ejecución, en cualquier carpeta, que la borra.
+
+Igual que `npm test`, ejecuta código que el agente puede editar. No autorices `bash`, `docker`, `node` ni `npx` en general: no hacen falta y no tienen límites.
+
 ### Ficheros prohibidos
 
 Antes de subir la rama, el supervisor revisa los cambios pendientes y **todos los commits** que no están en la base. No publica nada si alguno añade o modifica:
