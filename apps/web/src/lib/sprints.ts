@@ -1,4 +1,5 @@
 import type { Sprint, Status, TaskSummary } from '@ashlar/shared';
+import { language } from './i18n.ts';
 
 export type SprintRef = NonNullable<TaskSummary['sprint']>;
 export type Patch = Pick<TaskSummary, 'status' | 'sprint'>;
@@ -45,6 +46,6 @@ export const inCurrentScope = (task: TaskSummary) =>
   task.sprint?.status === 'active' || task.status.category === 'backlog';
 
 export function formatRange({ startsAt, endsAt }: Sprint, timeZone: string): string {
-  const format = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short', timeZone });
+  const format = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', timeZone });
   return `${format.format(new Date(startsAt))} – ${format.format(new Date(endsAt))}`;
 }

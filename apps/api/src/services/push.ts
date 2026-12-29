@@ -7,6 +7,7 @@ import type { Db } from '../db/client.ts';
 import { notifications, pushSubscriptions, settings } from '../db/schema.ts';
 import { decrypt, encrypt } from '../lib/crypto.ts';
 import { badRequest } from '../lib/errors.ts';
+import { getMessages } from './language.ts';
 import { getSettings } from './notifications.ts';
 
 const VAPID_KEY = 'vapid';
@@ -72,7 +73,7 @@ export async function unsubscribe(db: Db, endpoint: string): Promise<void> {
 export async function sendTestNotification(db: Db): Promise<void> {
   await db.insert(notifications).values({
     title: 'Ashlar',
-    body: 'Las notificaciones funcionan en este dispositivo.',
+    body: (await getMessages(db)).push.test,
     url: '/ajustes',
   });
 }

@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Sin conexión · Ashlar</title>
+    <title>You are offline · Ashlar</title>
     <style>
       :root {
         color-scheme: light dark;
@@ -28,8 +28,9 @@
   </head>
   <body>
     <img src="/favicon.svg" alt="" width="64" height="64" />
-    <h1>Sin conexión</h1>
-    <p>No se puede llegar a Ashlar. Comprueba la red o la VPN.</p>
-    <a href="/">Reintentar</a>
+    <h1 id="title">You are offline</h1>
+    <p id="text">Ashlar cannot be reached. Check your network or VPN.</p>
+    <a id="retry" href="/">Try again</a>
+    <script src="/offline.js"></script>
   </body>
 </html>

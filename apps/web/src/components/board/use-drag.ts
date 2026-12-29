@@ -9,6 +9,7 @@ import {
 import type { Announcements, DndContextProps, DragOverEvent } from '@dnd-kit/core';
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useState } from 'react';
+import { t } from '../../lib/i18n.ts';
 import { columnOf, dragAcross, dropOn } from '../../lib/order.ts';
 import type { Columns } from '../../lib/order.ts';
 
@@ -36,14 +37,12 @@ export function useDrag({
 
   const nameOf = (id: string | number) => listName(columnOf(columns, String(id)) ?? '');
   const announcements: Announcements = {
-    onDragStart: ({ active }) => `Has cogido la tarea ${active.id}.`,
+    onDragStart: ({ active }) => t.drag.start(String(active.id)),
     onDragOver: ({ active, over }) =>
-      over ? `La tarea ${active.id} está sobre ${nameOf(over.id)}.` : undefined,
+      over ? t.drag.over(String(active.id), nameOf(over.id)) : undefined,
     onDragEnd: ({ active, over }) =>
-      over
-        ? `Has soltado la tarea ${active.id} en ${nameOf(over.id)}.`
-        : `Has soltado la tarea ${active.id}.`,
-    onDragCancel: ({ active }) => `Movimiento de ${active.id} cancelado.`,
+      over ? t.drag.dropIn(String(active.id), nameOf(over.id)) : t.drag.drop(String(active.id)),
+    onDragCancel: ({ active }) => t.drag.cancel(String(active.id)),
   };
 
   function finish() {
@@ -56,10 +55,7 @@ export function useDrag({
     collisionDetection: closestCorners,
     accessibility: {
       announcements,
-      screenReaderInstructions: {
-        draggable:
-          'Pulsa espacio para coger la tarea, muévela con las flechas, pulsa espacio para soltarla o Escape para cancelar.',
-      },
+      screenReaderInstructions: { draggable: t.drag.instructions },
     },
     onDragStart: ({ active }) => {
       onDragChange(true);

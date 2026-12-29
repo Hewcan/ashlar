@@ -6,9 +6,10 @@ import { useState } from 'react';
 import { ResultDialog } from '../components/branches/result-dialog.tsx';
 import { Button, ErrorText } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
-import { ACTION_LABELS, REASON_LABELS } from '../lib/cleanup.ts';
+import { cleanupActionText, cleanupReasonText } from '../lib/cleanup.ts';
+import { t } from '../lib/i18n.ts';
 import { boardQuery, cleanupDueQuery, cleanupResultsQuery } from '../lib/queries.ts';
-import { actorText, formatDate, MERGE_LABELS, OUTCOME_LABELS } from '../lib/text.ts';
+import { actorText, formatDate } from '../lib/text.ts';
 
 const ACTION_ICONS = { delete: Trash2, verify: CircleHelp, report_only: Ban };
 
@@ -38,7 +39,7 @@ function DueItem({ item, onRecord }: { item: CleanupItem; onRecord: () => void }
         <code>{item.branch}</code>
       </p>
       <p className="text-xs text-muted">
-        Finalizada el {formatDate(item.doneAt)} · {MERGE_LABELS[item.mergeStatus]}
+        {t.branches.finishedOn(formatDate(item.doneAt))} · {t.mergeStatuses[item.mergeStatus]}
       </p>
       <p className="flex flex-wrap items-center gap-x-2">
         <span className="inline-flex items-center gap-1 font-medium">
@@ -47,12 +48,13 @@ function DueItem({ item, onRecord }: { item: CleanupItem; onRecord: () => void }
             aria-hidden
             className={item.action === 'report_only' ? 'text-danger' : 'text-muted'}
           />
-          {ACTION_LABELS[item.action]}
+          {cleanupActionText(item)}
         </span>
-        <span className="text-muted">{REASON_LABELS[item.reason]}</span>
+        <span className="text-muted">{cleanupReasonText(item)}</span>
       </p>
       <Button onClick={onRecord}>
-        Registrar resultado<span className="sr-only"> de {item.task}</span>
+        {t.branches.record}
+        <span className="sr-only"> {t.branches.ofTask(item.task)}</span>
       </Button>
     </li>
   );
@@ -73,29 +75,28 @@ function BranchesView({ boardKey }: { boardKey: string }) {
   return (
     <main className="max-w-3xl space-y-6 p-4 sm:p-6">
       <div className="space-y-2">
-        <h1 className="text-xl font-medium break-words">Ramas de {board.data?.name ?? boardKey}</h1>
-        <p className="text-muted">
-          Ashlar no toca los repositorios: el borrado lo hacen n8n o un agente y registran aquí el
-          resultado.
-        </p>
+        <h1 className="text-xl font-medium break-words">
+          {t.branches.titleOf(board.data?.name ?? boardKey)}
+        </h1>
+        <p className="text-muted">{t.branches.intro}</p>
       </div>
       <ErrorText>{error && errorMessage(error)}</ErrorText>
       {board.data && !board.data.cleanupEnabled && (
         <p className="text-muted">
-          La limpieza de ramas está desactivada.{' '}
+          {t.branches.disabled}{' '}
           <Link
             to="/b/$key/ajustes"
             params={{ key: boardKey }}
             className="text-accent-text underline"
           >
-            Activarla en ajustes
+            {t.branches.enable}
           </Link>
         </p>
       )}
       <section className="space-y-2">
-        <h2 className="text-lg font-medium">Pendientes</h2>
-        {due.isPending && <p className="text-muted">Cargando…</p>}
-        {due.data?.length === 0 && <p className="text-muted">No hay ramas pendientes.</p>}
+        <h2 className="text-lg font-medium">{t.branches.pending}</h2>
+        {due.isPending && <p className="text-muted">{t.common.loading}</p>}
+        {due.data?.length === 0 && <p className="text-muted">{t.branches.nonePending}</p>}
         <ul className="space-y-2">
           {due.data?.map((item) => (
             <DueItem key={item.task} item={item} onRecord={() => setRecording(item)} />
@@ -103,9 +104,9 @@ function BranchesView({ boardKey }: { boardKey: string }) {
         </ul>
       </section>
       <section className="space-y-2">
-        <h2 className="text-lg font-medium">Resultados registrados</h2>
-        {results.isPending && <p className="text-muted">Cargando…</p>}
-        {results.data?.length === 0 && <p className="text-muted">Todavía no hay resultados.</p>}
+        <h2 className="text-lg font-medium">{t.branches.results}</h2>
+        {results.isPending && <p className="text-muted">{t.common.loading}</p>}
+        {results.data?.length === 0 && <p className="text-muted">{t.branches.noResults}</p>}
         <ul className="space-y-2">
           {results.data?.map((result) => (
             <li key={result.id} className={cardClass}>
@@ -114,7 +115,8 @@ function BranchesView({ boardKey }: { boardKey: string }) {
                 <code className="min-w-0 break-all">{result.branch}</code>
               </p>
               <p>
-                Local: {OUTCOME_LABELS[result.local]} · Remota: {OUTCOME_LABELS[result.remote]}
+                {t.branches.local}: {t.branches.outcomes[result.local]} · {t.branches.remote}:{' '}
+                {t.branches.outcomes[result.remote]}
               </p>
               {result.reason && <p className="break-words text-muted">{result.reason}</p>}
               <p className="text-xs text-muted">

@@ -10,6 +10,7 @@ import { SprintSettings } from '../components/settings/sprints.tsx';
 import { StatusSettings } from '../components/settings/statuses.tsx';
 import { Button, ErrorText, Field, Input, Select } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
+import { t } from '../lib/i18n.ts';
 import { boardQuery, keys, useApiMutation } from '../lib/queries.ts';
 
 const TIME_ZONES = Intl.supportedValuesOf('timeZone');
@@ -30,16 +31,16 @@ function GeneralSettings({ board }: { board: Board }) {
 
   return (
     <form onSubmit={submit} onChange={() => save.isSuccess && save.reset()} className="space-y-4">
-      <h2 className="text-lg font-medium">Datos del tablero</h2>
-      <Field label="Clave" hint="No se puede cambiar.">
+      <h2 className="text-lg font-medium">{t.boards.details}</h2>
+      <Field label={t.common.key} hint={t.boards.keyHint}>
         <Input value={board.key} readOnly />
       </Field>
-      <Field label="Nombre">
+      <Field label={t.common.name}>
         <Input name="name" required maxLength={80} defaultValue={board.name} />
       </Field>
       <DescriptionField board={board} />
       <BoardFields board={board} />
-      <Field label="Zona horaria">
+      <Field label={t.boards.timezone}>
         <Select name="timezone" defaultValue={board.timezone}>
           {[...new Set([board.timezone, ...TIME_ZONES])].map((zone) => (
             <option key={zone}>{zone}</option>
@@ -49,9 +50,9 @@ function GeneralSettings({ board }: { board: Board }) {
       <ErrorText>{save.error && errorMessage(save.error)}</ErrorText>
       <div className="flex items-center gap-3">
         <Button type="submit" variant="primary" disabled={save.isPending}>
-          Guardar cambios
+          {t.boards.saveChanges}
         </Button>
-        <output className="text-muted">{save.isSuccess && 'Guardado.'}</output>
+        <output className="text-muted">{save.isSuccess && t.boards.saved}</output>
       </div>
     </form>
   );
@@ -62,7 +63,9 @@ export function BoardSettingsPage() {
   const board = useQuery(boardQuery(key));
   return (
     <main className="max-w-2xl space-y-8 p-4 sm:p-6">
-      <h1 className="text-xl font-medium break-words">Ajustes de {board.data?.name ?? key}</h1>
+      <h1 className="text-xl font-medium break-words">
+        {t.boards.settingsOf(board.data?.name ?? key)}
+      </h1>
       <ErrorText>{board.error && errorMessage(board.error)}</ErrorText>
       {board.data && (
         // Remounted per board so that uncontrolled fields do not keep old values.

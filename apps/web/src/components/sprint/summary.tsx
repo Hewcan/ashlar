@@ -1,5 +1,6 @@
 import type { SprintSummary } from '@ashlar/shared';
 import { Link } from '@tanstack/react-router';
+import { t } from '../../lib/i18n.ts';
 
 function Progress({ label, done, total }: { label: string; done: number; total: number }) {
   const percent = total ? Math.round((done / total) * 100) : 0;
@@ -7,12 +8,10 @@ function Progress({ label, done, total }: { label: string; done: number; total: 
     <div className="space-y-1">
       <span className="flex justify-between gap-2">
         <span className="font-medium">{label}</span>
-        <span>
-          {done} de {total} ({percent} %)
-        </span>
+        <span>{t.sprint.progress(done, total, percent)}</span>
       </span>
       <progress
-        aria-label={`${label}: ${done} de ${total} finalizadas`}
+        aria-label={t.sprint.progressOf(label, done, total)}
         className="progress"
         value={done}
         max={total || 1}
@@ -53,7 +52,7 @@ function TaskList({ title, tasks }: { title: string; tasks: SprintSummary['tasks
       <h2 className="text-lg font-medium">
         {title} ({tasks.length})
       </h2>
-      {tasks.length === 0 && <p className="text-muted">Ninguna.</p>}
+      {tasks.length === 0 && <p className="text-muted">{t.sprint.noTasks}</p>}
       <ul className="divide-y divide-border">
         {tasks.map((task) => (
           <li key={task.key}>
@@ -66,7 +65,7 @@ function TaskList({ title, tasks }: { title: string; tasks: SprintSummary['tasks
               <span className="min-w-0 flex-1 break-words">{task.title}</span>
               <span className="text-xs text-muted">
                 {task.status}
-                {task.estimate !== null && ` · ${task.estimate} pt`}
+                {task.estimate !== null && ` · ${t.common.points(task.estimate)}`}
               </span>
             </Link>
           </li>
@@ -87,18 +86,28 @@ export function Summary({
   return (
     <div className="space-y-6">
       <div className="space-y-3">
-        <Progress label="Tareas" done={summary.completed} total={summary.total} />
-        <Progress label="Puntos" done={summary.completedPoints} total={summary.totalPoints} />
+        <Progress label={t.sprint.tasks} done={summary.completed} total={summary.total} />
+        <Progress
+          label={t.sprint.points}
+          done={summary.completedPoints}
+          total={summary.totalPoints}
+        />
       </div>
       <div className="grid gap-6 sm:grid-cols-2">
-        <Breakdown title="Por estado" names={tasks.map((task) => task.status)} />
+        <Breakdown title={t.sprint.byStatus} names={tasks.map((task) => task.status)} />
         <Breakdown
-          title="Por responsable"
+          title={t.sprint.byAssignee}
           names={tasks.map((task) => assigneeName(task.assignee))}
         />
       </div>
-      <TaskList title="Sin terminar" tasks={tasks.filter((task) => task.category !== 'done')} />
-      <TaskList title="Finalizadas" tasks={tasks.filter((task) => task.category === 'done')} />
+      <TaskList
+        title={t.sprint.unfinished}
+        tasks={tasks.filter((task) => task.category !== 'done')}
+      />
+      <TaskList
+        title={t.sprint.finished}
+        tasks={tasks.filter((task) => task.category === 'done')}
+      />
     </div>
   );
 }

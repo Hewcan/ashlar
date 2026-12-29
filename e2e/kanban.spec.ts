@@ -25,9 +25,9 @@ test('edits a task from its shareable link', async ({ page, board }) => {
   await page.goto(`/b/${board}?task=${board}-1`);
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Prioridad').selectOption('urgent');
-  await dialog.getByLabel('Nuevo comentario').fill('Un **comentario**');
-  await dialog.getByRole('button', { name: 'Comentar' }).click();
+  await dialog.getByLabel('Priority').selectOption('urgent');
+  await dialog.getByLabel('New comment').fill('Un **comentario**');
+  await dialog.getByRole('button', { name: 'Comment', exact: true }).click();
   await expect(dialog.locator('strong', { hasText: 'comentario' })).toBeVisible();
   await expect
     .poll(async () => (await (await page.request.get(`/api/v1/tasks/${board}-1`)).json()).priority)

@@ -1,29 +1,26 @@
-import type { ApiKey, ApiKeySecret, Scope } from '@ashlar/shared';
+import type { ApiKey, ApiKeySecret } from '@ashlar/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { agentsQuery, apiKeysQuery, boardsQuery, useApiMutation } from '../../lib/queries.ts';
 import { formatDate } from '../../lib/text.ts';
 import { SecretDialog } from '../secret-dialog.tsx';
 import { Button, ConfirmDialog, Dialog, ErrorText, Field, Input, Select } from '../ui.tsx';
 
-const SCOPE_LABELS: Record<Scope, string> = {
-  read: 'Lectura',
-  write: 'Escritura',
-  admin: 'Administración',
-};
-
-const scopeOptions = Object.entries(SCOPE_LABELS).map(([value, label]) => (
-  <option key={value} value={value}>
-    {label}
-  </option>
-));
+const ScopeOptions = () =>
+  Object.entries(t.keySettings.scopes).map(([value, label]) => (
+    <option key={value} value={value}>
+      {label}
+    </option>
+  ));
 
 function accessText({ allBoards, boards }: ApiKey): string {
-  const parts = boards.map(({ board, scope }) => `${board}: ${SCOPE_LABELS[scope]}`);
-  if (allBoards) parts.unshift(`${parts.length ? 'Resto' : 'Todos'}: ${SCOPE_LABELS[allBoards]}`);
+  const { scopes, otherBoards, allBoards: all } = t.keySettings;
+  const parts = boards.map(({ board, scope }) => `${board}: ${scopes[scope]}`);
+  if (allBoards) parts.unshift(`${parts.length ? otherBoards : all}: ${scopes[allBoards]}`);
   return parts.join(' · ');
 }
 
@@ -65,14 +62,14 @@ function KeyForm({
 
   if (!agents.data || !boards.data) return null;
   return (
-    <Dialog title={current ? `Editar «${current.name}»` : 'Nueva API key'} onClose={onClose}>
+    <Dialog title={current ? t.common.editItem(current.name) : t.keySettings.new} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Nombre">
+        <Field label={t.common.name}>
           <Input name="name" required maxLength={80} defaultValue={current?.name} />
         </Field>
-        <Field label="Agente" hint="Sus cambios quedarán firmados con este nombre en el historial.">
+        <Field label={t.common.agent} hint={t.keySettings.agentHint}>
           <Select name="agent" defaultValue={current?.agent?.slug ?? ''}>
-            <option value="">Ninguno (n8n u otra aplicación)</option>
+            <option value="">{t.keySettings.noAgent}</option>
             {agents.data.map((agent) => (
               <option key={agent.id} value={agent.slug}>
                 {agent.name}
@@ -80,14 +77,14 @@ function KeyForm({
             ))}
           </Select>
         </Field>
-        <Field label="Permiso en todos los tableros" hint="Incluye los tableros que crees después.">
+        <Field label={t.keySettings.allAccess} hint={t.keySettings.allAccessHint}>
           <Select name="all" defaultValue={current?.allBoards ?? ''}>
-            <option value="">Ninguno</option>
-            {scopeOptions}
+            <option value="">{t.keySettings.noAccess}</option>
+            <ScopeOptions />
           </Select>
         </Field>
         <fieldset className="space-y-2">
-          <legend className="mb-1.5 font-medium">Permiso por tablero</legend>
+          <legend className="mb-1.5 font-medium">{t.keySettings.boardAccess}</legend>
           {boards.data.map((board) => (
             <label key={board.id} className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate">{board.name}</span>
@@ -98,13 +95,13 @@ function KeyForm({
                   current?.boards.find((grant) => grant.board === board.key)?.scope ?? ''
                 }
               >
-                <option value="">El general</option>
-                {scopeOptions}
+                <option value="">{t.keySettings.general}</option>
+                <ScopeOptions />
               </Select>
             </label>
           ))}
         </fieldset>
-        <Field label="Caducidad (opcional)">
+        <Field label={t.keySettings.expiry}>
           <Input
             name="expires"
             type="date"
@@ -115,7 +112,7 @@ function KeyForm({
         </Field>
         <ErrorText>{save.error && errorMessage(save.error)}</ErrorText>
         <Button type="submit" variant="primary" disabled={save.isPending}>
-          {current ? 'Guardar' : 'Crear API key'}
+          {current ? t.common.save : t.keySettings.create}
         </Button>
       </form>
     </Dialog>
@@ -143,13 +140,13 @@ export function ApiKeys() {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-medium">API keys</h2>
+        <h2 className="text-lg font-medium">{t.common.apiKeys}</h2>
         <Button variant="primary" onClick={() => setAction({ type: 'create' })}>
-          <Plus size={16} aria-hidden /> Nueva API key
+          <Plus size={16} aria-hidden /> {t.keySettings.new}
         </Button>
       </div>
       <p className="text-muted">
-        Una por agente y otra para n8n. La documentación de la API está en{' '}
+        {t.keySettings.intro}{' '}
         <a href="/docs/" className="text-accent-text underline">
           /docs
         </a>
@@ -172,24 +169,24 @@ export function ApiKeys() {
                 <p className="text-xs text-muted">
                   {key.agent ? `${key.agent.name} · ` : ''}
                   {key.lastUsedAt
-                    ? `Último uso: ${formatDate(key.lastUsedAt)} desde ${key.lastUsedIp}`
-                    : 'Sin usar'}
+                    ? t.keySettings.lastUsed(formatDate(key.lastUsedAt), key.lastUsedIp ?? '?')
+                    : t.keySettings.unused}
                   {key.expiresAt &&
-                    ` · ${expired ? 'Caducó' : 'Caduca'}: ${formatDate(key.expiresAt)}`}
+                    ` · ${t.keySettings[expired ? 'expired' : 'expires'](formatDate(key.expiresAt))}`}
                 </p>
               </div>
               {key.revokedAt ? (
-                <span className="text-xs text-muted">Revocada</span>
+                <span className="text-xs text-muted">{t.keySettings.revoked}</span>
               ) : (
                 <div className="flex gap-1">
                   <Button variant="ghost" onClick={() => setAction({ type: 'edit', key })}>
-                    Editar
+                    {t.common.edit}
                   </Button>
                   <Button variant="ghost" onClick={() => setAction({ type: 'rotate', key })}>
-                    Rotar
+                    {t.keySettings.rotate}
                   </Button>
                   <Button variant="danger" onClick={() => setAction({ type: 'revoke', key })}>
-                    Revocar
+                    {t.keySettings.revoke}
                   </Button>
                 </div>
               )}
@@ -209,42 +206,42 @@ export function ApiKeys() {
       )}
       {action?.type === 'rotate' && (
         <ConfirmDialog
-          title={`Rotar «${action.key.name}»`}
-          confirmLabel="Rotar"
+          title={t.keySettings.rotateTitle(action.key.name)}
+          confirmLabel={t.keySettings.rotate}
           onClose={close}
           onConfirm={() => rotate(action.key)}
         >
-          <Field label="La clave anterior dejará de funcionar">
+          <Field label={t.keySettings.grace}>
             <Select value={grace} onChange={(event) => setGrace(event.target.value)}>
-              <option value="0">Ahora mismo</option>
-              <option value="1">Dentro de 1 hora</option>
-              <option value="24">Dentro de 24 horas</option>
-              <option value="168">Dentro de 7 días</option>
+              <option value="0">{t.keySettings.graceNow}</option>
+              <option value="1">{t.keySettings.grace1h}</option>
+              <option value="24">{t.keySettings.grace24h}</option>
+              <option value="168">{t.keySettings.grace7d}</option>
             </Select>
           </Field>
         </ConfirmDialog>
       )}
       {action?.type === 'revoke' && (
         <ConfirmDialog
-          title={`Revocar «${action.key.name}»`}
-          confirmLabel="Revocar"
+          title={t.keySettings.revokeTitle(action.key.name)}
+          confirmLabel={t.keySettings.revoke}
           onClose={close}
           onConfirm={() => {
             write.mutate({ path: `/api-keys/${action.key.id}/revoke`, method: 'POST' });
             close();
           }}
         >
-          <p>Quien la use perderá el acceso al momento. No se puede deshacer.</p>
+          <p>{t.keySettings.revokeWarning}</p>
         </ConfirmDialog>
       )}
       {secret && (
         <SecretDialog
-          title="Guarda esta API key"
-          label="API key"
+          title={t.keySettings.saveSecret}
+          label={t.common.apiKey}
           secret={secret}
           onClose={() => setSecret(null)}
         >
-          <p>Solo se muestra ahora. Si la pierdes, tendrás que rotarla.</p>
+          <p>{t.keySettings.secretHint}</p>
         </SecretDialog>
       )}
     </section>

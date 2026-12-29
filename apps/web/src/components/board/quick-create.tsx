@@ -2,6 +2,7 @@ import type { TaskCreate } from '@ashlar/shared';
 import { Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { keys, useApiMutation } from '../../lib/queries.ts';
 import { Button, ErrorText, Input } from '../ui.tsx';
 
@@ -34,10 +35,10 @@ export function QuickCreate({
         <Input
           name="title"
           maxLength={250}
-          placeholder="Nueva tarea…"
-          aria-label={`Nueva tarea en ${where}`}
+          placeholder={t.board.newTask}
+          aria-label={t.board.newTaskIn(where)}
         />
-        <Button type="submit" aria-label={`Crear tarea en ${where}`} disabled={create.isPending}>
+        <Button type="submit" aria-label={t.board.createTaskIn(where)} disabled={create.isPending}>
           <Plus size={16} aria-hidden />
         </Button>
       </div>

@@ -6,6 +6,7 @@ import { useBoardTasks } from '../components/board/use-move.ts';
 import { MoveError } from '../components/board/controls.tsx';
 import { Button, ErrorText, Input, Select } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
+import { t } from '../lib/i18n.ts';
 import { matches } from '../lib/order.ts';
 import type { Filters } from '../lib/order.ts';
 import { boardQuery, sprintsQuery } from '../lib/queries.ts';
@@ -34,7 +35,7 @@ function BoardView({ boardKey }: { boardKey: string }) {
         {error ? (
           <ErrorText>{errorMessage(error)}</ErrorText>
         ) : (
-          <p className="text-muted">Cargando…</p>
+          <p className="text-muted">{t.common.loading}</p>
         )}
       </main>
     );
@@ -53,20 +54,20 @@ function BoardView({ boardKey }: { boardKey: string }) {
       {enabled && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <fieldset className="flex gap-1">
-            <legend className="sr-only">Tareas mostradas</legend>
+            <legend className="sr-only">{t.board.shownTasks}</legend>
             <Button
               aria-pressed={!everything}
               className={toggle}
               onClick={() => setEverything(false)}
             >
-              Sprint activo
+              {t.common.activeSprint}
             </Button>
             <Button
               aria-pressed={everything}
               className={toggle}
               onClick={() => setEverything(true)}
             >
-              Todas
+              {t.board.all}
             </Button>
           </fieldset>
           {active && (
@@ -79,31 +80,31 @@ function BoardView({ boardKey }: { boardKey: string }) {
       <search className="flex flex-wrap gap-2">
         <Input
           type="search"
-          aria-label="Filtrar por texto"
-          placeholder="Filtrar…"
+          aria-label={t.board.filterByText}
+          placeholder={t.board.filter}
           className="sm:!w-56"
           value={filters.text}
           onChange={(event) => set({ text: event.target.value })}
         />
         <Select
-          aria-label="Filtrar por etiqueta"
+          aria-label={t.board.filterByLabel}
           className="!w-auto"
           value={filters.label}
           onChange={(event) => set({ label: event.target.value })}
         >
-          <option value="">Todas las etiquetas</option>
+          <option value="">{t.board.allLabels}</option>
           {board.data.labels.map((label) => (
             <option key={label.id}>{label.name}</option>
           ))}
         </Select>
         <Select
-          aria-label="Filtrar por responsable"
+          aria-label={t.board.filterByAssignee}
           className="!w-auto"
           value={filters.assignee}
           onChange={(event) => set({ assignee: event.target.value })}
         >
-          <option value="">Cualquier responsable</option>
-          <option value="none">Sin responsable</option>
+          <option value="">{t.board.anyAssignee}</option>
+          <option value="none">{t.common.unassigned}</option>
           {[...assignees].map(([slug, name]) => (
             <option key={slug} value={slug}>
               {name}

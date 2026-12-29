@@ -1,6 +1,7 @@
 import type { Board, BoardUpdate } from '@ashlar/shared';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { keys, useApiMutation } from '../../lib/queries.ts';
 import { ConfirmDialog, ErrorText, Field, Input } from '../ui.tsx';
 
@@ -14,7 +15,7 @@ export function CleanupSettings({ board }: { board: Board }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-medium">Limpieza de ramas</h2>
+      <h2 className="text-lg font-medium">{t.cleanupSettings.title}</h2>
       <label className={checkRow}>
         <input
           type="checkbox"
@@ -23,12 +24,12 @@ export function CleanupSettings({ board }: { board: Board }) {
           disabled={save.isPending}
           onChange={(event) => patch({ cleanupEnabled: event.target.checked })}
         />
-        Proponer el borrado de ramas de tareas finalizadas
+        {t.cleanupSettings.enable}
       </label>
       {board.cleanupEnabled && (
         <>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Días desde que se finaliza">
+            <Field label={t.cleanupSettings.afterDays}>
               <Input
                 key={board.cleanupAfterDays}
                 type="number"
@@ -45,7 +46,7 @@ export function CleanupSettings({ board }: { board: Board }) {
                 }}
               />
             </Field>
-            <Field label="Hora del aviso diario" hint={board.timezone}>
+            <Field label={t.cleanupSettings.time} hint={board.timezone}>
               <Input
                 key={board.cleanupTime}
                 type="time"
@@ -69,22 +70,22 @@ export function CleanupSettings({ board }: { board: Board }) {
                 else patch({ cleanupDeleteUnmerged: false });
               }}
             />
-            Permitir borrar ramas sin fusionar
+            {t.cleanupSettings.allowUnmerged}
           </label>
         </>
       )}
       <ErrorText>{save.error && errorMessage(save.error)}</ErrorText>
       {confirming && (
         <ConfirmDialog
-          title="Borrar ramas sin fusionar"
-          confirmLabel="Permitir"
+          title={t.cleanupSettings.unmergedTitle}
+          confirmLabel={t.cleanupSettings.allow}
           onClose={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);
             patch({ cleanupDeleteUnmerged: true });
           }}
         >
-          <p>Se pueden perder commits que no estén en ninguna otra rama.</p>
+          <p>{t.cleanupSettings.unmergedWarning}</p>
         </ConfirmDialog>
       )}
     </section>

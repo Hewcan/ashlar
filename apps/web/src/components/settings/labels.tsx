@@ -3,6 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { keys, useApiMutation } from '../../lib/queries.ts';
 import { Button, ConfirmDialog, ErrorText, Input } from '../ui.tsx';
 
@@ -24,14 +25,14 @@ export function LabelSettings({ board }: { board: Board }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-medium">Etiquetas</h2>
+      <h2 className="text-lg font-medium">{t.common.labels}</h2>
       <ul className="space-y-2">
         {board.labels.map((label) => (
           <li key={label.id} className="flex items-center gap-2">
             <input
               key={label.color}
               type="color"
-              aria-label={`Color de ${label.name}`}
+              aria-label={t.common.colorOf(label.name)}
               className={colorClass}
               defaultValue={label.color}
               onBlur={(event) => {
@@ -42,7 +43,7 @@ export function LabelSettings({ board }: { board: Board }) {
             />
             <Input
               key={label.name}
-              aria-label={`Nombre de ${label.name}`}
+              aria-label={t.common.nameOf(label.name)}
               maxLength={40}
               defaultValue={label.name}
               onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
@@ -54,7 +55,7 @@ export function LabelSettings({ board }: { board: Board }) {
             />
             <Button
               variant="ghost"
-              aria-label={`Borrar ${label.name}`}
+              aria-label={t.common.deleteItem(label.name)}
               onClick={() => setDeleting(label)}
             >
               <Trash2 size={16} aria-hidden />
@@ -67,30 +68,30 @@ export function LabelSettings({ board }: { board: Board }) {
           type="color"
           name="color"
           defaultValue="#8a8378"
-          aria-label="Color de la nueva etiqueta"
+          aria-label={t.labelSettings.newColor}
           className={colorClass}
         />
         <Input
           name="name"
           required
           maxLength={40}
-          placeholder="Nueva etiqueta"
-          aria-label="Nombre de la nueva etiqueta"
+          placeholder={t.labelSettings.new}
+          aria-label={t.labelSettings.newName}
         />
-        <Button type="submit">Añadir</Button>
+        <Button type="submit">{t.common.add}</Button>
       </form>
       <ErrorText>{write.error && errorMessage(write.error)}</ErrorText>
       {deleting && (
         <ConfirmDialog
-          title={`Borrar la etiqueta «${deleting.name}»`}
-          confirmLabel="Borrar"
+          title={t.labelSettings.deleteTitle(deleting.name)}
+          confirmLabel={t.common.delete}
           onClose={() => setDeleting(null)}
           onConfirm={() => {
             write.mutate({ path: `${path}/${deleting.id}`, method: 'DELETE' });
             setDeleting(null);
           }}
         >
-          <p>Se quitará de todas las tareas del tablero.</p>
+          <p>{t.labelSettings.deleteWarning}</p>
         </ConfirmDialog>
       )}
     </section>

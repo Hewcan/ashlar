@@ -21,8 +21,8 @@ import { ArrowDown, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { keys, useApiMutation } from '../../lib/queries.ts';
-import { CATEGORY_LABELS } from '../../lib/text.ts';
 import { StatusIcon } from '../icons.tsx';
 import { Button, ConfirmDialog, ErrorText, Field, Input, Select } from '../ui.tsx';
 
@@ -31,7 +31,7 @@ type Write = ReturnType<typeof useApiMutation>;
 const CategoryOptions = () =>
   STATUS_CATEGORIES.map((category) => (
     <option key={category} value={category}>
-      {CATEGORY_LABELS[category]}
+      {t.categories[category]}
     </option>
   ));
 
@@ -68,7 +68,7 @@ function StatusRow({
         ref={setActivatorNodeRef}
         {...attributes}
         {...listeners}
-        aria-label={`Reordenar ${status.name}`}
+        aria-label={t.statusSettings.reorder(status.name)}
         className="grid size-9 cursor-grab touch-none place-items-center text-muted"
       >
         <GripVertical size={16} aria-hidden />
@@ -76,7 +76,7 @@ function StatusRow({
       <StatusIcon category={status.category} color={status.color} />
       <Input
         key={status.name}
-        aria-label={`Nombre de ${status.name}`}
+        aria-label={t.common.nameOf(status.name)}
         className="min-w-32 flex-1"
         maxLength={80}
         defaultValue={status.name}
@@ -90,7 +90,7 @@ function StatusRow({
       <input
         key={status.color}
         type="color"
-        aria-label={`Color de ${status.name}`}
+        aria-label={t.common.colorOf(status.name)}
         className="size-9 cursor-pointer rounded-lg border border-border bg-bg"
         defaultValue={status.color}
         onBlur={(event) => {
@@ -100,7 +100,7 @@ function StatusRow({
         }}
       />
       <Select
-        aria-label={`Categoría de ${status.name}`}
+        aria-label={t.statusSettings.categoryOf(status.name)}
         className="!w-auto"
         value={status.category}
         onChange={(event) => patch({ category: event.target.value as StatusCategory })}
@@ -110,7 +110,7 @@ function StatusRow({
       <div className="ml-auto flex">
         <Button
           variant="ghost"
-          aria-label={`Subir ${status.name}`}
+          aria-label={t.statusSettings.moveUp(status.name)}
           disabled={first}
           onClick={() => onStep(-1)}
         >
@@ -118,13 +118,13 @@ function StatusRow({
         </Button>
         <Button
           variant="ghost"
-          aria-label={`Bajar ${status.name}`}
+          aria-label={t.statusSettings.moveDown(status.name)}
           disabled={last}
           onClick={() => onStep(1)}
         >
           <ArrowDown size={16} aria-hidden />
         </Button>
-        <Button variant="ghost" aria-label={`Borrar ${status.name}`} onClick={onDelete}>
+        <Button variant="ghost" aria-label={t.common.deleteItem(status.name)} onClick={onDelete}>
           <Trash2 size={16} aria-hidden />
         </Button>
       </div>
@@ -166,16 +166,16 @@ function DeleteStatus({
 
   return (
     <ConfirmDialog
-      title={`Borrar el estado «${status.name}»`}
-      confirmLabel="Borrar"
+      title={t.statusSettings.deleteTitle(status.name)}
+      confirmLabel={t.common.delete}
       disabled={remove.isPending || (needsTarget && !moveTo)}
       onClose={onClose}
       onConfirm={confirm}
     >
       {needsTarget ? (
-        <Field label="Mover sus tareas a">
+        <Field label={t.statusSettings.moveTasksTo}>
           <Select value={moveTo} onChange={(event) => setMoveTo(event.target.value)}>
-            <option value="">Elige un estado</option>
+            <option value="">{t.statusSettings.choose}</option>
             {board.statuses
               .filter((item) => item.id !== status.id)
               .map((item) => (
@@ -186,7 +186,7 @@ function DeleteStatus({
           </Select>
         </Field>
       ) : (
-        <p>Esta acción no se puede deshacer.</p>
+        <p>{t.common.noUndo}</p>
       )}
       <ErrorText>{remove.error && errorMessage(remove.error)}</ErrorText>
     </ConfirmDialog>
@@ -228,20 +228,20 @@ export function StatusSettings({ board }: { board: Board }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-medium">Estados</h2>
+      <h2 className="text-lg font-medium">{t.statusSettings.title}</h2>
       <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
         accessibility={{
-          screenReaderInstructions: {
-            draggable: 'Pulsa espacio para coger el estado, muévelo con las flechas y suéltalo.',
-          },
+          screenReaderInstructions: { draggable: t.statusSettings.instructions },
           announcements: {
-            onDragStart: () => 'Estado cogido.',
+            onDragStart: () => t.statusSettings.pickedUp,
             onDragOver: ({ over }) =>
-              over ? `Posición ${ids.indexOf(String(over.id)) + 1} de ${ids.length}.` : undefined,
-            onDragEnd: () => 'Estado soltado.',
-            onDragCancel: () => 'Reordenación cancelada.',
+              over
+                ? t.statusSettings.position(ids.indexOf(String(over.id)) + 1, ids.length)
+                : undefined,
+            onDragEnd: () => t.statusSettings.dropped,
+            onDragCancel: () => t.statusSettings.cancelled,
           },
         }}
         onDragEnd={({ active, over }) => {
@@ -272,19 +272,19 @@ export function StatusSettings({ board }: { board: Board }) {
           name="name"
           required
           maxLength={80}
-          placeholder="Nuevo estado"
-          aria-label="Nombre del nuevo estado"
+          placeholder={t.statusSettings.new}
+          aria-label={t.statusSettings.newName}
           className="min-w-40 flex-1"
         />
         <Select
           name="category"
           defaultValue="todo"
-          aria-label="Categoría del nuevo estado"
+          aria-label={t.statusSettings.newCategory}
           className="!w-auto"
         >
           <CategoryOptions />
         </Select>
-        <Button type="submit">Añadir estado</Button>
+        <Button type="submit">{t.statusSettings.add}</Button>
       </form>
       <ErrorText>{write.error && errorMessage(write.error)}</ErrorText>
       {deleting && (

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { useApiMutation } from '../../lib/queries.ts';
 import type { RuleDraft } from '../../lib/webhooks.ts';
 import { Button, Dialog, ErrorText, Field, Input } from '../ui.tsx';
@@ -62,19 +63,19 @@ export function WebhookForm({
 
   return (
     <Dialog
-      title={current ? `Editar «${current.name}»` : 'Nuevo webhook'}
+      title={current ? t.common.editItem(current.name) : t.webhooks.new}
       onClose={onClose}
       className="w-full max-w-xl"
     >
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Nombre">
+        <Field label={t.common.name}>
           <Input name="name" required maxLength={80} defaultValue={current?.name} />
         </Field>
         <Field
-          label="URL"
+          label={t.webhooks.url}
           hint={
             config.allowedHosts.length
-              ? `Hosts permitidos: ${config.allowedHosts.join(', ')}`
+              ? t.webhooks.allowedHosts(config.allowedHosts.join(', '))
               : undefined
           }
         >
@@ -90,16 +91,12 @@ export function WebhookForm({
         </Field>
         {config.allowedHosts.length === 0 && (
           <p role="alert" className="text-danger">
-            No hay hosts permitidos. Rellena WEBHOOK_ALLOWED_HOSTS en .env.
+            {t.webhooks.noAllowedHosts}
           </p>
         )}
         <Field
-          label="Secreto (opcional)"
-          hint={
-            current
-              ? 'Vacío: se mantiene el actual.'
-              : 'Vacío: se genera uno. Mínimo 16 caracteres.'
-          }
+          label={t.webhooks.secretOptional}
+          hint={current ? t.webhooks.secretKeep : t.webhooks.secretGenerate}
         >
           <Input
             name="secret"
@@ -121,20 +118,18 @@ export function WebhookForm({
             onRemove={() => setRules(rules.filter((item) => item.id !== id))}
           />
         ))}
-        {rules.length === 0 && (
-          <p className="text-muted">Sin reglas solo se llamará al enviar una prueba.</p>
-        )}
+        {rules.length === 0 && <p className="text-muted">{t.webhooks.noRulesHint}</p>}
         <Button
           disabled={rules.length >= 20}
           onClick={() => setRules([...rules, { id: `new-${nextId.current++}`, rule: NEW_RULE }])}
         >
-          <Plus size={16} aria-hidden /> Añadir regla
+          <Plus size={16} aria-hidden /> {t.webhooks.addRule}
         </Button>
         <ErrorText>{save.error && errorMessage(save.error)}</ErrorText>
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={onClose}>{t.common.cancel}</Button>
           <Button type="submit" variant="primary" disabled={save.isPending}>
-            {current ? 'Guardar' : 'Crear webhook'}
+            {current ? t.common.save : t.webhooks.create}
           </Button>
         </div>
       </form>

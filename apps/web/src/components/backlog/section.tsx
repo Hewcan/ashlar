@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Section } from '../../lib/backlog.ts';
+import { t } from '../../lib/i18n.ts';
 import { formatRange } from '../../lib/sprints.ts';
 import { RowContent, rowClass } from './row.tsx';
 
@@ -54,7 +55,7 @@ export function BacklogSection({
             </span>
           )}
           <span className="ml-auto text-xs text-muted">
-            {tasks.length} {tasks.length === 1 ? 'tarea' : 'tareas'} · {points} pt
+            {t.common.tasks(tasks.length)} · {t.common.points(points)}
           </span>
         </button>
       </h2>
@@ -68,7 +69,7 @@ export function BacklogSection({
           {finished.length > 0 && (
             <details>
               <summary className="min-h-9 cursor-pointer py-2 text-muted">
-                {finished.length} {finished.length === 1 ? 'finalizada' : 'finalizadas'}
+                {t.backlog.finished(finished.length)}
               </summary>
               <ul className="space-y-1.5">
                 {finished.map((task) => (

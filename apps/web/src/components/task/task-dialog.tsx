@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { boardQuery, keys, POLL_MS, taskQuery, useApiMutation } from '../../lib/queries.ts';
 import { Button, ConfirmDialog, Dialog, ErrorText } from '../ui.tsx';
 import { Comments } from './comments.tsx';
@@ -11,7 +12,7 @@ import { Properties } from './properties.tsx';
 import { DescriptionSection, TitleField } from './text-fields.tsx';
 import { useUpdateTask } from './use-task.ts';
 
-const TABS = { comments: 'Comentarios', history: 'Historial' } as const;
+const TABS = ['comments', 'history'] as const;
 
 export function TaskDialog({ taskKey }: { taskKey: string }) {
   const navigate = useNavigate();
@@ -21,7 +22,7 @@ export function TaskDialog({ taskKey }: { taskKey: string }) {
   const board = useQuery({ ...boardQuery(task.data?.board ?? ''), enabled: !!task.data });
   const update = useUpdateTask(key);
   const remove = useApiMutation([keys.boards, ['tasks']]);
-  const [tab, setTab] = useState<keyof typeof TABS>('comments');
+  const [tab, setTab] = useState<(typeof TABS)[number]>('comments');
   const [confirming, setConfirming] = useState(false);
 
   const close = () =>
@@ -47,8 +48,12 @@ export function TaskDialog({ taskKey }: { taskKey: string }) {
             <TitleField task={task.data} update={update} />
             <DescriptionSection task={task.data} update={update} />
             <div>
-              <div role="tablist" aria-label="Actividad" className="flex border-b border-border">
-                {Object.entries(TABS).map(([id, label]) => (
+              <div
+                role="tablist"
+                aria-label={t.task.activity}
+                className="flex border-b border-border"
+              >
+                {TABS.map((id) => (
                   <button
                     key={id}
                     id={`tab-${id}`}
@@ -56,10 +61,10 @@ export function TaskDialog({ taskKey }: { taskKey: string }) {
                     role="tab"
                     aria-selected={tab === id}
                     aria-controls="task-tabpanel"
-                    onClick={() => setTab(id as keyof typeof TABS)}
+                    onClick={() => setTab(id)}
                     className={`min-h-9 border-b-2 px-3 ${tab === id ? 'border-accent font-medium' : 'border-transparent text-muted'}`}
                   >
-                    {label}
+                    {t.task[id]}
                   </button>
                 ))}
               </div>
@@ -80,18 +85,18 @@ export function TaskDialog({ taskKey }: { taskKey: string }) {
           <aside className="space-y-4">
             <Properties task={task.data} board={board.data} update={update} />
             <Button variant="danger" onClick={() => setConfirming(true)}>
-              <Trash2 size={16} aria-hidden /> Borrar tarea
+              <Trash2 size={16} aria-hidden /> {t.task.delete}
             </Button>
             <ErrorText>{remove.error && errorMessage(remove.error)}</ErrorText>
           </aside>
         </div>
       ) : (
-        !error && <p className="text-muted">Cargando…</p>
+        !error && <p className="text-muted">{t.common.loading}</p>
       )}
       {confirming && (
         <ConfirmDialog
-          title={`Borrar ${key}`}
-          confirmLabel="Borrar"
+          title={t.common.deleteItem(key)}
+          confirmLabel={t.common.delete}
           disabled={remove.isPending}
           onClose={() => setConfirming(false)}
           onConfirm={() => {
@@ -107,7 +112,7 @@ export function TaskDialog({ taskKey }: { taskKey: string }) {
             );
           }}
         >
-          <p>Se borrará la tarea con sus comentarios. No se puede deshacer.</p>
+          <p>{t.task.deleteWarning}</p>
         </ConfirmDialog>
       )}
     </Dialog>

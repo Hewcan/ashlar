@@ -1,7 +1,8 @@
 // Minimal service worker: an offline page and push notifications. Neither the API nor the
 // interface is cached, so a new version is never hidden behind an old one.
-const CACHE = 'ashlar-offline-v1';
-const OFFLINE = ['/offline.html', '/favicon.svg'];
+const CACHE = 'ashlar-offline-v2';
+const ASSETS = ['/offline.js', '/favicon.svg'];
+const OFFLINE = ['/offline.html', ...ASSETS];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -25,8 +26,8 @@ self.addEventListener('fetch', (event) => {
   const { pathname, origin } = new URL(event.request.url);
   if (event.request.mode === 'navigate') {
     event.respondWith(fetch(event.request).catch(() => caches.match('/offline.html')));
-  } else if (origin === self.location.origin && pathname === '/favicon.svg') {
-    event.respondWith(fetch(event.request).catch(() => caches.match('/favicon.svg')));
+  } else if (origin === self.location.origin && ASSETS.includes(pathname)) {
+    event.respondWith(fetch(event.request).catch(() => caches.match(pathname)));
   }
 });
 

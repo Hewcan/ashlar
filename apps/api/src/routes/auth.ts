@@ -1,7 +1,14 @@
-import { changePasswordSchema, loginSchema, okSchema, sessionSchema } from '@ashlar/shared';
+import {
+  changePasswordSchema,
+  languageSchema,
+  loginSchema,
+  okSchema,
+  sessionSchema,
+} from '@ashlar/shared';
 import type { App, AppDeps } from '../app.ts';
 import { SESSION_COOKIE } from '../auth.ts';
 import { changePassword, login, logout } from '../services/auth.ts';
+import { getLanguage, saveLanguage } from '../services/language.ts';
 
 export async function authRoutes(app: App, { db, config }: AppDeps): Promise<void> {
   const cookieOptions = {
@@ -28,7 +35,7 @@ export async function authRoutes(app: App, { db, config }: AppDeps): Promise<voi
         ...cookieOptions,
         expires: session.expiresAt,
       });
-      return { username: session.username };
+      return { username: session.username, language: await getLanguage(db) };
     },
   );
 
@@ -46,7 +53,22 @@ export async function authRoutes(app: App, { db, config }: AppDeps): Promise<voi
   app.get(
     '/auth/session',
     { schema: { tags: ['auth'], response: { 200: sessionSchema } } },
-    async (request) => ({ username: request.principal!.actor.name }),
+    async (request) => ({
+      username: request.principal!.actor.name,
+      language: await getLanguage(db),
+    }),
+  );
+
+  app.put(
+    '/auth/language',
+    {
+      config: { audit: 'auth.language' },
+      schema: { tags: ['auth'], body: languageSchema, response: { 200: languageSchema } },
+    },
+    async (request) => {
+      await saveLanguage(db, request.body.language);
+      return request.body;
+    },
   );
 
   app.post(

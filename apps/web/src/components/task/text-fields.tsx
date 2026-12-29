@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useDraft } from '../../lib/drafts.ts';
+import { t } from '../../lib/i18n.ts';
 import { Markdown } from '../markdown.tsx';
 import { Button, Input, Textarea } from '../ui.tsx';
 import type { UpdateTask } from './use-task.ts';
@@ -13,11 +14,9 @@ const focusOnMount = (node: HTMLElement | null) => node?.focus();
 function ChangedNotice({ current }: { current: string }) {
   return (
     <div role="alert" className="space-y-1 rounded-lg border border-danger/40 p-2">
-      <p className="text-danger">
-        Este texto ha cambiado mientras lo editabas. Si guardas, sustituirás la versión actual:
-      </p>
+      <p className="text-danger">{t.task.changed}</p>
       <p className="max-h-32 overflow-y-auto whitespace-pre-wrap text-muted">
-        {current || 'vacío'}
+        {current || t.common.empty}
       </p>
     </div>
   );
@@ -44,7 +43,7 @@ export function TitleField({ task, update }: { task: Task; update: UpdateTask })
   return (
     <form onSubmit={save} className="space-y-2">
       <Input
-        aria-label="Título"
+        aria-label={t.common.title}
         required
         maxLength={250}
         className="!text-lg font-medium"
@@ -55,9 +54,9 @@ export function TitleField({ task, update }: { task: Task; update: UpdateTask })
       {dirty && (
         <div className="flex gap-2">
           <Button type="submit" variant="primary" disabled={update.isPending}>
-            Guardar título
+            {t.task.saveTitle}
           </Button>
-          <Button onClick={discard}>Descartar</Button>
+          <Button onClick={discard}>{t.task.discard}</Button>
         </div>
       )}
     </form>
@@ -87,19 +86,19 @@ export function DescriptionSection({ task, update }: { task: Task; update: Updat
   }
 
   return (
-    <section aria-label="Descripción" className="space-y-2">
+    <section aria-label={t.common.description} className="space-y-2">
       <div className="flex items-center gap-2">
-        <h3 className="mr-auto font-medium">Descripción</h3>
+        <h3 className="mr-auto font-medium">{t.common.description}</h3>
         {!editing && (
           <Button variant="ghost" onClick={() => setOpened(true)}>
-            <Pencil size={14} aria-hidden /> Editar
+            <Pencil size={14} aria-hidden /> {t.common.edit}
           </Button>
         )}
       </div>
       {editing ? (
         <form onSubmit={save} className="space-y-2">
           <Textarea
-            aria-label="Descripción en Markdown"
+            aria-label={t.task.descriptionInMarkdown}
             rows={10}
             ref={focusOnMount}
             maxLength={100_000}
@@ -113,15 +112,15 @@ export function DescriptionSection({ task, update }: { task: Task; update: Updat
           {changedElsewhere && <ChangedNotice current={task.description} />}
           <div className="flex gap-2">
             <Button type="submit" variant="primary" disabled={update.isPending}>
-              Guardar
+              {t.common.save}
             </Button>
-            <Button onClick={stop}>Cancelar</Button>
+            <Button onClick={stop}>{t.common.cancel}</Button>
           </div>
         </form>
       ) : task.description ? (
         <Markdown>{task.description}</Markdown>
       ) : (
-        <p className="text-muted">Sin descripción.</p>
+        <p className="text-muted">{t.task.noDescription}</p>
       )}
     </section>
   );

@@ -1,6 +1,7 @@
 import type { TaskSummary } from '@ashlar/shared';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { t } from '../../lib/i18n.ts';
 import { DragHandle, MoveMenu, splitListeners } from '../board/controls.tsx';
 import { PriorityIcon, StatusIcon } from '../icons.tsx';
 
@@ -14,7 +15,9 @@ export function RowContent({ task, onOpen }: { task: TaskSummary; onOpen?: () =>
         <span className="break-words">{task.title}</span>
       </button>
       <PriorityIcon priority={task.priority} />
-      {task.estimate !== null && <span className="text-xs text-muted">{task.estimate} pt</span>}
+      {task.estimate !== null && (
+        <span className="text-xs text-muted">{t.common.points(task.estimate)}</span>
+      )}
       {task.assignee && (
         <span className="hidden max-w-32 truncate text-xs text-muted sm:inline">
           {task.assignee.name}

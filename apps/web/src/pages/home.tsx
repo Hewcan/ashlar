@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { NewBoardDialog } from '../components/new-board-dialog.tsx';
 import { Button, ErrorText } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
+import { t } from '../lib/i18n.ts';
 import { boardsQuery } from '../lib/queries.ts';
 
 function BoardCards({ boards }: { boards: BoardSummary[] }) {
@@ -22,10 +23,8 @@ function BoardCards({ boards }: { boards: BoardSummary[] }) {
               <span className="min-w-0 truncate font-medium">{board.name}</span>
               <span className="ml-auto text-xs text-muted">{board.key}</span>
             </span>
-            <span className="block text-muted">{board.agent?.name ?? 'Sin agente'}</span>
-            <span className="block">
-              {board.openTasks} {board.openTasks === 1 ? 'tarea abierta' : 'tareas abiertas'}
-            </span>
+            <span className="block text-muted">{board.agent?.name ?? t.boards.noAgent}</span>
+            <span className="block">{t.boards.openTasks(board.openTasks)}</span>
           </Link>
         </li>
       ))}
@@ -40,21 +39,21 @@ export function HomePage() {
   const archived = boards.data?.filter((board) => board.archived) ?? [];
   const newButton = (
     <Button variant="primary" onClick={() => setCreating(true)}>
-      <Plus size={18} aria-hidden /> Nuevo tablero
+      <Plus size={18} aria-hidden /> {t.boards.new}
     </Button>
   );
 
   return (
     <main className="space-y-6 p-4 sm:p-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="mr-auto text-xl font-medium">Tableros</h1>
+        <h1 className="mr-auto text-xl font-medium">{t.boards.title}</h1>
         {active.length > 0 && newButton}
       </div>
       <ErrorText>{boards.error && errorMessage(boards.error)}</ErrorText>
-      {boards.isPending && <p className="text-muted">Cargando…</p>}
+      {boards.isPending && <p className="text-muted">{t.common.loading}</p>}
       {boards.data && active.length === 0 && (
         <div className="space-y-3 rounded-xl border border-dashed border-border p-8 text-center">
-          <p className="text-muted">Todavía no hay tableros.</p>
+          <p className="text-muted">{t.boards.noneYet}</p>
           {newButton}
         </div>
       )}
@@ -62,7 +61,7 @@ export function HomePage() {
       {archived.length > 0 && (
         <details>
           <summary className="min-h-9 cursor-pointer py-2 text-muted">
-            Archivados ({archived.length})
+            {t.boards.archived} ({archived.length})
           </summary>
           <BoardCards boards={archived} />
         </details>

@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { activityQuery, POLL_MS } from '../../lib/queries.ts';
-import { actionText, actorText, changeText, formatDate } from '../../lib/text.ts';
+import { actorText, changeText, formatDate } from '../../lib/text.ts';
 import { ErrorText } from '../ui.tsx';
 
 export function History({ taskKey }: { taskKey: string }) {
@@ -14,7 +15,7 @@ export function History({ taskKey }: { taskKey: string }) {
           <li key={entry.id} className="border-l-2 border-border pl-3">
             <p>
               <span className="font-medium">{actorText(entry.actor)}</span>{' '}
-              {actionText(entry.action)}
+              {t.task.actions[entry.action]}
             </p>
             {entry.changes.length > 0 && (
               <ul className="break-words">

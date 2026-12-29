@@ -1,19 +1,26 @@
 import { formatDate, formatShortDate } from '../../lib/text.ts';
+import { t } from '../../lib/i18n.ts';
 import { nextSort } from '../../lib/list.ts';
 import type { ListSearch, ListSort } from '../../lib/list.ts';
 import { AssigneeSelect, PrioritySelect, StatusSelect } from './cells.tsx';
 import type { RowProps } from './cells.tsx';
 
-const COLUMNS: [string, ListSort?][] = [
-  ['Clave', 'key'],
-  ['Título', 'title'],
-  ['Estado', 'status'],
-  ['Prioridad', 'priority'],
-  ['Etiquetas'],
-  ['Responsable'],
-  ['Sprint'],
-  ['Est.'],
-  ['Actualizada', 'updatedAt'],
+interface Column {
+  label: string;
+  sort?: ListSort;
+  title?: string;
+}
+
+const columns = (): Column[] => [
+  { label: t.common.key, sort: 'key' },
+  { label: t.common.title, sort: 'title' },
+  { label: t.common.status, sort: 'status' },
+  { label: t.common.priority, sort: 'priority' },
+  { label: t.common.labels },
+  { label: t.common.assignee },
+  { label: t.common.sprint },
+  { label: t.list.estimateShort, title: t.common.estimate },
+  { label: t.common.updated, sort: 'updatedAt' },
 ];
 
 const labelsText = ({ task }: RowProps) => task.labels.map((label) => label.name).join(', ');
@@ -41,14 +48,14 @@ export function TaskTable({
       <table className="w-full text-left [&_select]:!border-transparent [&_select]:!bg-transparent [&_select]:!px-0.5 [&_select:focus]:!border-border [&_select:focus]:!bg-bg [&_select:hover]:!border-border [&_select:hover]:!bg-bg">
         <thead className="sticky top-0 z-10 bg-surface">
           <tr className="border-b border-border">
-            {COLUMNS.map(([label, column]) => {
+            {columns().map(({ label, sort: column, title }) => {
               const sorted = column && search.sort === column;
               const descending = search.order === 'desc';
               return (
                 <th
                   key={label}
                   aria-sort={sorted ? (descending ? 'descending' : 'ascending') : undefined}
-                  title={label === 'Est.' ? 'Estimación' : undefined}
+                  title={title}
                   className="px-1.5 py-1 font-medium whitespace-nowrap"
                 >
                   {column ? (
@@ -111,7 +118,7 @@ export function TaskCards({ rows }: { rows: RowProps[] }) {
             {[
               row.task.key,
               row.task.sprint?.name,
-              row.task.estimate !== null && `${row.task.estimate} pt`,
+              row.task.estimate !== null && t.common.points(row.task.estimate),
               labelsText(row),
             ]
               .filter(Boolean)
@@ -123,7 +130,9 @@ export function TaskCards({ rows }: { rows: RowProps[] }) {
             <PrioritySelect {...row} />
             <AssigneeSelect {...row} />
           </div>
-          <p className="text-xs text-muted">Actualizada: {formatDate(row.task.updatedAt)}</p>
+          <p className="text-xs text-muted">
+            {t.common.updated}: {formatDate(row.task.updatedAt)}
+          </p>
         </li>
       ))}
     </ul>

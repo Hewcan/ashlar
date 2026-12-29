@@ -3,6 +3,7 @@ import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { useNavigate } from '@tanstack/react-router';
 import { backlogMove, sectionOf, sectionsFor } from '../../lib/backlog.ts';
 import type { Section } from '../../lib/backlog.ts';
+import { t } from '../../lib/i18n.ts';
 import { byRank, groupTasks, sendTo } from '../../lib/order.ts';
 import type { Columns } from '../../lib/order.ts';
 import { QuickCreate } from '../board/quick-create.tsx';
@@ -90,7 +91,7 @@ export function Backlog({
                       key={key}
                       task={task}
                       targets={[
-                        ['top', 'Principio de la sección'],
+                        ['top', t.backlog.topOfSection],
                         ...sections
                           .filter((item) => item.id !== section.id)
                           .map((item) => [item.id, item.title] as const),

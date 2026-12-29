@@ -1,19 +1,10 @@
 import type { WebhookEvent, WebhookRule } from '@ashlar/shared';
+import { t } from './i18n.ts';
 
 export type RuleDraft = Omit<WebhookRule, 'id'>;
 
-export const EVENT_LABELS: Record<WebhookEvent, string> = {
-  'task.created': 'Tarea creada',
-  'task.updated': 'Tarea editada',
-  'task.status_changed': 'Cambio de estado',
-  'comment.added': 'Comentario añadido',
-  'sprint.started': 'Sprint iniciado',
-  'sprint.closed': 'Sprint cerrado',
-  'task.cleanup_due': 'Limpieza pendiente',
-};
-
 export const eventText = (event: string) =>
-  event === 'webhook.test' ? 'Prueba' : (EVENT_LABELS[event as WebhookEvent] ?? event);
+  event === 'webhook.test' ? t.webhooks.test : (t.webhooks.events[event as WebhookEvent] ?? event);
 
 export const hasStatusFields = (event: WebhookEvent) => event === 'task.status_changed';
 
@@ -42,34 +33,24 @@ export interface RuleNames {
   apiKeys: Map<string, string>;
 }
 
-const SENTENCES: Record<Exclude<WebhookEvent, 'task.status_changed'>, string> = {
-  'task.created': 'Cuando se cree una tarea',
-  'task.updated': 'Cuando se edite una tarea',
-  'comment.added': 'Cuando se comente una tarea',
-  'sprint.started': 'Cuando empiece un sprint',
-  'sprint.closed': 'Cuando se cierre un sprint',
-  'task.cleanup_due': 'Cuando toque limpiar una tarea',
-};
-
 export function describeRule(rule: RuleDraft, names: RuleNames): string {
-  const name = (map: Map<string, string>, id: string) => map.get(id) ?? '(desconocido)';
+  const texts = t.ruleText;
+  const name = (map: Map<string, string>, id: string) => map.get(id) ?? texts.unknown;
   const from = rule.fromStatusId && name(names.statuses, rule.fromStatusId);
   const to = rule.toStatusId && name(names.statuses, rule.toStatusId);
 
   let text: string;
-  if (rule.event !== 'task.status_changed') text = SENTENCES[rule.event];
-  else if (from && to) text = `Cuando una tarea pase de ${from} a ${to}`;
-  else if (from) text = `Cuando una tarea salga de ${from}`;
-  else if (to) text = `Cuando una tarea pase a ${to}`;
-  else text = 'Cuando una tarea cambie de estado';
+  if (rule.event !== 'task.status_changed') text = texts.events[rule.event];
+  else if (from && to) text = texts.moved(from, to);
+  else if (from) text = texts.left(from);
+  else if (to) text = texts.entered(to);
+  else text = texts.changed;
 
   const conditions = [
-    rule.labelId && `etiqueta ${name(names.labels, rule.labelId)}`,
-    rule.assignee && `responsable ${name(names.assignees, rule.assignee)}`,
-  ].filter(Boolean);
-  if (conditions.length) text += ` con ${conditions.join(' y ')}`;
-  if (rule.ignoreApiKeyId) {
-    text += `, salvo cambios de la API key ${name(names.apiKeys, rule.ignoreApiKeyId)}`;
-  }
+    rule.labelId && texts.label(name(names.labels, rule.labelId)),
+    rule.assignee && texts.assignee(name(names.assignees, rule.assignee)),
+  ].filter((condition) => condition !== null);
+  if (conditions.length) text += texts.conditions(conditions);
+  if (rule.ignoreApiKeyId) text += texts.ignoring(name(names.apiKeys, rule.ignoreApiKeyId));
   return text;
 }

@@ -4,10 +4,9 @@ import { useState } from 'react';
 import { Summary } from '../components/sprint/summary.tsx';
 import { ErrorText, Select } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
+import { t } from '../lib/i18n.ts';
 import { agentsQuery, boardQuery, POLL_MS, sprintQuery, sprintsQuery } from '../lib/queries.ts';
 import { formatRange } from '../lib/sprints.ts';
-
-const STATUS_LABELS = { active: 'activo', planned: 'planificado', closed: 'cerrado' };
 
 export function SprintPage() {
   const { key } = useParams({ from: '/shell/b/$key/sprint' });
@@ -30,38 +29,40 @@ function SprintView({ boardKey }: { boardKey: string }) {
   });
   const error = board.error ?? sprints.error ?? summary.error;
   const assigneeName = (assignee: string | null) => {
-    if (!assignee) return 'Sin responsable';
-    if (assignee === 'user') return 'Yo';
+    if (!assignee) return t.common.unassigned;
+    if (assignee === 'user') return t.common.me;
     return agents.data?.find((agent) => agent.slug === assignee)?.name ?? assignee;
   };
 
   return (
     <main className="max-w-3xl space-y-4 p-4 sm:p-6">
-      <h1 className="text-xl font-medium break-words">Sprint de {board.data?.name ?? boardKey}</h1>
+      <h1 className="text-xl font-medium break-words">
+        {t.sprint.titleOf(board.data?.name ?? boardKey)}
+      </h1>
       <ErrorText>{error && errorMessage(error)}</ErrorText>
       {board.data && !board.data.sprintsEnabled && (
         <p className="text-muted">
-          Los sprints están desactivados.{' '}
+          {t.common.sprintsDisabled}{' '}
           <Link
             to="/b/$key/ajustes"
             params={{ key: boardKey }}
             className="text-accent-text underline"
           >
-            Activarlos en ajustes
+            {t.common.sprintsEnable}
           </Link>
         </p>
       )}
-      {sprints.data?.length === 0 && <p className="text-muted">Todavía no hay sprints.</p>}
+      {sprints.data?.length === 0 && <p className="text-muted">{t.sprint.noneYet}</p>}
       {current && board.data && (
         <>
           <Select
-            aria-label="Sprint"
+            aria-label={t.common.sprint}
             value={current.id}
             onChange={(event) => setSelected(event.target.value)}
           >
             {sprints.data?.map((sprint) => (
               <option key={sprint.id} value={sprint.id}>
-                {sprint.name} ({STATUS_LABELS[sprint.status]})
+                {sprint.name} ({t.sprint.statuses[sprint.status]})
               </option>
             ))}
           </Select>
@@ -69,7 +70,7 @@ function SprintView({ boardKey }: { boardKey: string }) {
           {summary.data ? (
             <Summary summary={summary.data} assigneeName={assigneeName} />
           ) : (
-            !error && <p className="text-muted">Cargando…</p>
+            !error && <p className="text-muted">{t.common.loading}</p>
           )}
         </>
       )}

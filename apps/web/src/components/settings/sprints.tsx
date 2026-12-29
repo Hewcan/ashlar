@@ -2,11 +2,13 @@ import { SPRINT_CARRYOVERS } from '@ashlar/shared';
 import type { Board, BoardUpdate } from '@ashlar/shared';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { keys, useApiMutation } from '../../lib/queries.ts';
+import { weekdayName } from '../../lib/text.ts';
 import { ConfirmDialog, ErrorText, Field, Input, Select } from '../ui.tsx';
 
-const CARRYOVER_LABELS = { next_sprint: 'Al siguiente sprint', backlog: 'Al backlog' };
-const DAYS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+/** ISO weekdays: 1 is Monday. */
+const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 export function SprintSettings({ board }: { board: Board }) {
   const save = useApiMutation([
@@ -21,7 +23,7 @@ export function SprintSettings({ board }: { board: Board }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-medium">Sprints</h2>
+      <h2 className="text-lg font-medium">{t.sprintSettings.title}</h2>
       <label className="flex min-h-9 cursor-pointer items-center gap-2">
         <input
           type="checkbox"
@@ -33,11 +35,11 @@ export function SprintSettings({ board }: { board: Board }) {
             else setConfirming(true);
           }}
         />
-        Usar sprints semanales en este tablero
+        {t.sprintSettings.enable}
       </label>
       {board.sprintsEnabled && (
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Lo pendiente pasa">
+          <Field label={t.sprintSettings.carryover}>
             <Select
               value={board.sprintCarryover}
               onChange={(event) =>
@@ -46,24 +48,24 @@ export function SprintSettings({ board }: { board: Board }) {
             >
               {SPRINT_CARRYOVERS.map((value) => (
                 <option key={value} value={value}>
-                  {CARRYOVER_LABELS[value]}
+                  {t.sprintSettings.carryovers[value]}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Día de inicio">
+          <Field label={t.sprintSettings.startDay}>
             <Select
               value={board.sprintStartDay}
               onChange={(event) => patch({ sprintStartDay: Number(event.target.value) })}
             >
-              {DAYS.map((day, index) => (
-                <option key={day} value={index + 1}>
-                  {day}
+              {DAYS.map((day) => (
+                <option key={day} value={day}>
+                  {weekdayName(day)}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Hora de inicio" hint={board.timezone}>
+          <Field label={t.sprintSettings.startTime} hint={board.timezone}>
             <Input
               key={board.sprintStartTime}
               type="time"
@@ -80,15 +82,15 @@ export function SprintSettings({ board }: { board: Board }) {
       <ErrorText>{save.error && errorMessage(save.error)}</ErrorText>
       {confirming && (
         <ConfirmDialog
-          title="Desactivar los sprints"
-          confirmLabel="Desactivar"
+          title={t.sprintSettings.disableTitle}
+          confirmLabel={t.sprintSettings.disable}
           onClose={() => setConfirming(false)}
           onConfirm={() => {
             setConfirming(false);
             patch({ sprintsEnabled: false });
           }}
         >
-          <p>El sprint activo se cerrará.</p>
+          <p>{t.sprintSettings.disableWarning}</p>
         </ConfirmDialog>
       )}
     </section>

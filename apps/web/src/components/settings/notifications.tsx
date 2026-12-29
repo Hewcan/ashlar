@@ -1,21 +1,12 @@
 import type { NotificationSettings, PushConfig } from '@ashlar/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { pushSupport, subscribeDevice, syncDevice, unsubscribeDevice } from '../../lib/push.ts';
 import { pushConfigQuery, useApiMutation } from '../../lib/queries.ts';
 import { Button, ErrorText } from '../ui.tsx';
 
-const UNAVAILABLE = {
-  insecure: 'Las notificaciones necesitan una conexión segura: entra por HTTPS.',
-  install:
-    'En iPhone y iPad, instala antes la aplicación: Compartir, «Añadir a pantalla de inicio», y ábrela desde el icono.',
-  unsupported: 'Este navegador no admite notificaciones.',
-};
-
-const TYPES: [keyof NotificationSettings, string][] = [
-  ['taskReview', 'Una tarea llega a «Por revisar»'],
-  ['webhookFailed', 'Un webhook agota los reintentos'],
-];
+const TYPES: (keyof NotificationSettings)[] = ['taskReview', 'webhookFailed'];
 
 const checkRow = 'flex min-h-9 cursor-pointer items-center gap-2';
 const checkbox = 'size-5 accent-accent';
@@ -58,14 +49,9 @@ function Device({ publicKey }: { publicKey: string }) {
           disabled={denied || device.isPending || toggle.isPending}
           onChange={(event) => toggle.mutate(event.target.checked)}
         />
-        Recibir notificaciones en este dispositivo
+        {t.notifications.enable}
       </label>
-      {denied && (
-        <p className="text-danger">
-          Has bloqueado las notificaciones. Permítelas en los ajustes del sitio (el icono junto a la
-          dirección) y recarga la página.
-        </p>
-      )}
+      {denied && <p className="text-danger">{t.notifications.denied}</p>}
       <ErrorText>{error && errorMessage(error)}</ErrorText>
     </div>
   );
@@ -79,8 +65,8 @@ function Preferences({ config }: { config: PushConfig }) {
   return (
     <>
       <fieldset>
-        <legend className="font-medium">Avisar cuando</legend>
-        {TYPES.map(([type, label]) => (
+        <legend className="font-medium">{t.notifications.notifyWhen}</legend>
+        {TYPES.map((type) => (
           <label key={type} className={checkRow}>
             <input
               type="checkbox"
@@ -95,25 +81,20 @@ function Preferences({ config }: { config: PushConfig }) {
                 })
               }
             />
-            {label}
+            {t.notifications.types[type]}
           </label>
         ))}
-        <p className="text-xs text-muted">
-          El aviso de «Por revisar» solo llega cuando la mueve un agente o una aplicación, no cuando
-          la mueves tú.
-        </p>
+        <p className="text-xs text-muted">{t.notifications.reviewHint}</p>
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <Button
           disabled={config.subscriptions === 0 || test.isPending}
           onClick={() => test.mutate({ path: '/notifications/test', method: 'POST' })}
         >
-          Enviar prueba
+          {t.common.sendTest}
         </Button>
-        <span className="text-muted">Dispositivos que reciben avisos: {config.subscriptions}</span>
-        <output className="text-muted">
-          {test.isSuccess && 'Enviada: llegará en unos segundos.'}
-        </output>
+        <span className="text-muted">{t.notifications.devices(config.subscriptions)}</span>
+        <output className="text-muted">{test.isSuccess && t.notifications.testSent}</output>
       </div>
       <ErrorText>{error && errorMessage(error)}</ErrorText>
     </>
@@ -126,8 +107,8 @@ export function Notifications() {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-medium">Notificaciones</h2>
-      {support !== 'ok' && <p className="text-muted">{UNAVAILABLE[support]}</p>}
+      <h2 className="text-lg font-medium">{t.notifications.title}</h2>
+      {support !== 'ok' && <p className="text-muted">{t.notifications[support]}</p>}
       <ErrorText>{config.error && errorMessage(config.error)}</ErrorText>
       {config.data && (
         <>

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
 import { useDraft, useKeptState } from '../../lib/drafts.ts';
+import { t } from '../../lib/i18n.ts';
 import { commentsQuery, keys, POLL_MS, useApiMutation } from '../../lib/queries.ts';
 import { actorText, formatDate } from '../../lib/text.ts';
 import { Markdown } from '../markdown.tsx';
@@ -48,7 +49,7 @@ function CommentForm({
     <form onSubmit={submit} className="space-y-2">
       <Textarea
         aria-label={label}
-        placeholder="Escribe en Markdown…"
+        placeholder={t.task.writeMarkdown}
         rows={3}
         maxLength={50_000}
         value={body}
@@ -58,7 +59,7 @@ function CommentForm({
         <Button type="submit" variant="primary" disabled={pending || !body.trim()}>
           {submitLabel}
         </Button>
-        {onClose && <Button onClick={cancel}>Cancelar</Button>}
+        {onClose && <Button onClick={cancel}>{t.common.cancel}</Button>}
       </div>
     </form>
   );
@@ -79,13 +80,13 @@ export function Comments({ taskKey, board }: { taskKey: string; board: string })
           <li key={comment.id} className="space-y-2 rounded-lg border border-border p-3">
             <p className="text-xs text-muted">
               {actorText(comment.author)} · {formatDate(comment.createdAt)}
-              {comment.updatedAt && ' · editado'}
+              {comment.updatedAt && ` · ${t.task.edited}`}
             </p>
             {editing === comment.id ? (
               <CommentForm
                 draftKey={`comment:${comment.id}`}
-                label="Editar comentario"
-                submitLabel="Guardar"
+                label={t.task.editComment}
+                submitLabel={t.common.save}
                 initial={comment.body}
                 pending={write.isPending}
                 onClose={() => setEditing(undefined)}
@@ -102,10 +103,10 @@ export function Comments({ taskKey, board }: { taskKey: string; board: string })
                 <Markdown>{comment.body}</Markdown>
                 <div className="flex gap-1">
                   <Button variant="ghost" onClick={() => setEditing(comment.id)}>
-                    Editar
+                    {t.common.edit}
                   </Button>
                   <Button variant="ghost" onClick={() => setDeleting(comment)}>
-                    Borrar
+                    {t.common.delete}
                   </Button>
                 </div>
               </>
@@ -116,22 +117,22 @@ export function Comments({ taskKey, board }: { taskKey: string; board: string })
       <ErrorText>{error && errorMessage(error)}</ErrorText>
       <CommentForm
         draftKey={`new-comment:${taskKey}`}
-        label="Nuevo comentario"
-        submitLabel="Comentar"
+        label={t.task.newComment}
+        submitLabel={t.task.comment}
         pending={write.isPending}
         onSubmit={(body) => write.mutateAsync({ path, method: 'POST', body: { body } })}
       />
       {deleting && (
         <ConfirmDialog
-          title="Borrar comentario"
-          confirmLabel="Borrar"
+          title={t.task.deleteComment}
+          confirmLabel={t.common.delete}
           onClose={() => setDeleting(null)}
           onConfirm={() => {
             write.mutate({ path: `${path}/${deleting.id}`, method: 'DELETE' });
             setDeleting(null);
           }}
         >
-          <p>Esta acción no se puede deshacer.</p>
+          <p>{t.common.noUndo}</p>
         </ConfirmDialog>
       )}
     </div>

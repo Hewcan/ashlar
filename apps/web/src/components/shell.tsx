@@ -3,6 +3,7 @@ import { Link, Outlet, useNavigate, useSearch } from '@tanstack/react-router';
 import { LogOut, Menu, Moon, Sun } from 'lucide-react';
 import { lazy, Suspense, useState } from 'react';
 import { api } from '../lib/api.ts';
+import { t } from '../lib/i18n.ts';
 import { sessionQuery } from '../lib/session.ts';
 import { setTheme, useTheme } from '../lib/theme.ts';
 import { NewBoardDialog } from './new-board-dialog.tsx';
@@ -32,31 +33,31 @@ export function Shell() {
     await navigate({ to: '/login' });
   }
 
-  const other = theme === 'dark' ? 'claro' : 'oscuro';
+  const switchTheme = theme === 'dark' ? t.shell.lightMode : t.shell.darkMode;
   return (
     <div className="flex min-h-dvh flex-col">
       <header className="flex items-center gap-2 border-b border-border bg-surface px-4 py-2">
         <Button
           variant="ghost"
           className="md:hidden"
-          aria-label="Abrir menú"
+          aria-label={t.shell.openMenu}
           onClick={() => setDrawer(true)}
         >
           <Menu size={18} />
         </Button>
-        <Link to="/" aria-label="Inicio" className="mr-auto">
+        <Link to="/" aria-label={t.shell.home} className="mr-auto">
           <Logo />
         </Link>
         <Button
           variant="ghost"
-          aria-label={`Cambiar a modo ${other}`}
-          title={`Modo ${other}`}
+          aria-label={switchTheme}
+          title={switchTheme}
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
         >
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
         </Button>
         <Button variant="ghost" onClick={() => void logout()}>
-          <LogOut size={18} /> <span className="hidden sm:inline">Salir</span>
+          <LogOut size={18} /> <span className="hidden sm:inline">{t.shell.logOut}</span>
         </Button>
       </header>
       <div className="flex flex-1">
@@ -69,7 +70,7 @@ export function Shell() {
       </div>
       {drawer && (
         <Dialog
-          title="Menú"
+          title={t.shell.menu}
           onClose={() => setDrawer(false)}
           className="!m-0 !h-dvh !max-h-dvh w-72 !rounded-none"
         >

@@ -3,6 +3,7 @@ import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { Clock, GitBranch, GitMerge, GitPullRequest, MessageSquare } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { t } from '../../lib/i18n.ts';
 import { isStale } from '../../lib/order.ts';
 import { PriorityIcon } from '../icons.tsx';
 import { DragHandle, MoveMenu, splitListeners } from './controls.tsx';
@@ -11,10 +12,10 @@ function GitMark({ task }: { task: TaskSummary }) {
   if (!task.branch && !task.prUrl) return null;
   const [Icon, label] =
     task.mergeStatus === 'merged'
-      ? [GitMerge, 'Fusionada']
+      ? [GitMerge, t.mergeStatuses.merged]
       : task.prUrl
-        ? [GitPullRequest, 'Con PR']
-        : [GitBranch, 'Con rama'];
+        ? [GitPullRequest, t.board.withPr]
+        : [GitBranch, t.board.withBranch];
   return (
     <span title={label}>
       <Icon size={14} aria-hidden />
@@ -42,7 +43,7 @@ export function TaskCardContent({
         {task.title}
       </button>
       {task.labels.length > 0 && (
-        <ul aria-label="Etiquetas" className="flex flex-wrap gap-1">
+        <ul aria-label={t.common.labels} className="flex flex-wrap gap-1">
           {task.labels.map((label) => (
             <li
               key={label.id}
@@ -56,21 +57,23 @@ export function TaskCardContent({
       )}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
         <PriorityIcon priority={task.priority} />
-        {task.estimate !== null && <span title="Estimación">{task.estimate} pt</span>}
+        {task.estimate !== null && (
+          <span title={t.common.estimate}>{t.common.points(task.estimate)}</span>
+        )}
         <GitMark task={task} />
         {task.commentCount > 0 && (
           <span className="inline-flex items-center gap-1">
             <MessageSquare size={14} aria-hidden />
             {task.commentCount}
-            <span className="sr-only"> comentarios</span>
+            <span className="sr-only"> {t.board.comments}</span>
           </span>
         )}
         {isStale(task) && (
           <span
-            title="Sin cambios desde hace más de 24 horas"
+            title={t.board.staleHint}
             className="inline-flex items-center gap-1 rounded-full border border-danger/40 px-2 text-danger"
           >
-            <Clock size={12} aria-hidden /> Parada
+            <Clock size={12} aria-hidden /> {t.board.stale}
           </span>
         )}
         {task.assignee && <span className="ml-auto truncate">{task.assignee.name}</span>}
@@ -119,7 +122,7 @@ export function SortableCard({
             <MoveMenu
               taskKey={task.key}
               options={[
-                ['top', 'Principio de la columna'],
+                ['top', t.board.topOfColumn],
                 ...statuses
                   .filter((status) => status.id !== task.status.id)
                   .map((status) => [status.id, status.name] as const),
