@@ -27,6 +27,8 @@ const envSchema = z.object({
   ADMIN_USERNAME: z.string().min(1).default('admin'),
   ADMIN_PASSWORD: optional.pipe(z.string().min(12).optional()),
   TRUST_PROXY: list,
+  /** Requests allowed per minute and client address. */
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(1200),
   WEB_DIST: optional,
   /** Hosts that webhooks may call, as `host` or `host:port`. */
   WEBHOOK_ALLOWED_HOSTS: list,
