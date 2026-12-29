@@ -590,9 +590,9 @@ export async function deleteComment(
       task,
       action: 'updated',
       patch: {},
-      // Without the text: once deleted, it must not survive in the history.
       changes: [{ field: 'comment', to: 'deleted' }],
-      comment: toComment(row),
+      // Once deleted, the text must not survive in the history nor in the webhook deliveries.
+      comment: toComment({ ...row, body: '' }),
     });
   });
 }

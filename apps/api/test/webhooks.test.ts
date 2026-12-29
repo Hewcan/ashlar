@@ -150,12 +150,15 @@ describe('webhooks', () => {
     await flush();
     const payloads = received.map(({ body }) => JSON.parse(body));
     expect(payloads).toHaveLength(2);
-    for (const to of ['edited', 'deleted']) {
+    for (const [to, body] of [
+      ['edited', 'adiós'],
+      ['deleted', ''],
+    ]) {
       expect(payloads).toContainEqual(
         expect.objectContaining({
           type: 'task.updated',
           changes: [{ field: 'comment', to }],
-          comment: expect.objectContaining({ id: comment.id, body: 'adiós' }),
+          comment: expect.objectContaining({ id: comment.id, body }),
         }),
       );
     }
