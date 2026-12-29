@@ -17,7 +17,15 @@ import {
 } from './launch.ts';
 import { messageOf } from './log.ts';
 import { isAuthMessage, isQuotaMessage, noQuota, noSession } from './output.ts';
-import { buildReview, formatVerdict, isApproved, parseReview, type Verdict } from './review.ts';
+import {
+  buildClosing,
+  formatVerdict,
+  isApproved,
+  mergeVerdicts,
+  parseReview,
+  splitReview,
+  type Verdict,
+} from './review.ts';
 import { EVERY_TASK, type TaskState } from './state.ts';
 
 const MAX_REVIEW_ATTEMPTS = 2;
@@ -62,7 +70,10 @@ export async function deliver(deps: Deps, state: TaskState, run: AgentRun): Prom
   await publish(deps, next);
 }
 
-/** Asks for a verdict on the committed work. Only an approval leads to the pull request. */
+/**
+ * Asks for a verdict on the committed work. Only an approval leads to the pull request, except for
+ * a change too big to be reviewed, which is published with a warning.
+ */
 export async function review(deps: Deps, pending: TaskState): Promise<void> {
   const { config, store, log } = deps;
   const state = await publishReport(deps, pending);
@@ -73,10 +84,27 @@ export async function review(deps: Deps, pending: TaskState): Promise<void> {
   const outcome = await askReviewer(deps, state, task);
   if (outcome === 'aborted') return; // The state is saved: it goes on after the restart.
   if ('unavailable' in outcome) return pauseReview(deps, state, outcome.unavailable);
+  if ('unreviewed' in outcome) {
+    const { unreviewed: reason } = outcome;
+    log('warn', 'review_skipped', { task: state.task, reason });
+    const note =
+      `⚠️ **Sin revisar:** el cambio es demasiado grande para Antigravity: ${reason}. ` +
+      'Revísalo entero antes de fusionarlo.';
+    const ready: TaskState = {
+      ...state,
+      phase: 'publishing',
+      report: note,
+      reported: false,
+      reviewNote: note,
+      unreviewed: true,
+    };
+    store.save(ready);
+    return publish(deps, ready);
+  }
   if ('failure' in outcome) {
     const reviewFailures = (state.reviewFailures ?? 0) + 1;
     log('warn', 'review_failed', { task: state.task, reason: outcome.failure, reviewFailures });
-    if (outcome.final || reviewFailures >= MAX_REVIEW_ATTEMPTS) {
+    if (reviewFailures >= MAX_REVIEW_ATTEMPTS) {
       const reason = `La revisión no se pudo completar: ${outcome.failure}. No cuenta como aprobada.`;
       return giveBack(deps, state, withLog(reason, outcome));
     }
@@ -133,23 +161,38 @@ type Outcome =
   /** The reviewer has no quota or no session. */
   | { unavailable: string }
   | { verdict: Verdict }
-  /** `final`: trying again would give the same result. */
-  | { failure: string; final?: boolean; logFile?: string };
+  /** The reviewer cannot see the whole change, and trying again would not help. */
+  | { unreviewed: string }
+  | { failure: string; logFile?: string };
 
+/** Several messages if the change does not fit in one. If any of them fails, none counts. */
 async function askReviewer(deps: Deps, state: TaskState, task: Task): Promise<Outcome> {
-  const { api, config, store } = deps;
+  const { api, config } = deps;
   const { repo, branch, base, answer, requests } = state;
-  const message = buildReview({
+  const input = {
     task,
     comments: await api.comments(state.task),
     diff: await git.branchDiff(repo, branch, base),
     files: await git.branchContents(repo, branch, base),
     answer,
     requests,
-  });
-  if (message === null) {
-    return { failure: 'el cambio es demasiado grande para revisarlo entero', final: true };
+  };
+  const split = splitReview(input, config.reviewMaxParts);
+  if ('reason' in split) return { unreviewed: split.reason };
+  const verdicts: Verdict[] = [];
+  for (const message of split.messages) {
+    const outcome = await ask(deps, state, message);
+    if (outcome === 'aborted' || !('verdict' in outcome)) return outcome;
+    verdicts.push(outcome.verdict);
   }
+  if (verdicts.length === 1) return { verdict: verdicts[0]! };
+  const closing = await ask(deps, state, buildClosing(input, verdicts));
+  if (closing === 'aborted' || !('verdict' in closing)) return closing;
+  return { verdict: mergeVerdicts(verdicts, closing.verdict) };
+}
+
+async function ask(deps: Deps, state: TaskState, message: string): Promise<Outcome> {
+  const { config, store } = deps;
   // An empty folder: the worktree could contain rules for the reviewer.
   const cwd = join(store.dir, 'review');
   await mkdir(cwd, { recursive: true });

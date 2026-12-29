@@ -51,6 +51,7 @@ export async function publish(deps: Deps, ready: TaskState): Promise<void> {
         `Tarea ${state.task}. Abierto por ashlar-supervisor con el agente ${config.agent}.`,
         ...(state.reviewNote ? [state.reviewNote] : []),
       ].join('\n\n'),
+      warning: state.unreviewed ? state.reviewNote : undefined,
     });
   } catch (error) {
     throw new Error(`No se pudo publicar la rama \`${state.branch}\`: ${messageOf(error)}`);

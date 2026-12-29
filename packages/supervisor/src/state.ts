@@ -50,6 +50,8 @@ export interface TaskState {
   approvedTip?: string;
   /** What the pull request says about the review. */
   reviewNote?: string;
+  /** Published without a review because the change is too big for it. */
+  unreviewed?: boolean;
 }
 
 /** Until when something must not be tried again, and how many times in a row it has failed. */

@@ -60,6 +60,7 @@ const envSchema = z.object({
   SUPERVISOR_PLAN_LABEL: z.string().trim().max(40).optional(),
   SUPERVISOR_REVIEW: z.enum(['true', 'false']).default('false'),
   SUPERVISOR_REVIEW_ROUNDS: z.coerce.number().int().min(0).max(10).default(2),
+  SUPERVISOR_REVIEW_MAX_PARTS: z.coerce.number().int().min(1).max(20).default(5),
   SUPERVISOR_REVIEW_TIMEOUT_MINUTES: minutes(10, 24 * 60),
   SUPERVISOR_REVIEW_MODEL: z.string().trim().optional(),
   SUPERVISOR_ANTIGRAVITY_BIN: z.string().default('agy'),
@@ -98,6 +99,8 @@ export interface Config {
   review: boolean;
   /** Corrections the agent can make before the task is blocked. */
   reviewRounds: number;
+  /** A change that needs more parts than these is published without a review. */
+  reviewMaxParts: number;
   reviewTimeoutMs: number;
   reviewModel?: string;
   antigravityBin: string;
@@ -146,6 +149,7 @@ export function loadConfig(source: NodeJS.ProcessEnv): Config {
     planLabel: env.SUPERVISOR_PLAN_LABEL,
     review: env.SUPERVISOR_REVIEW === 'true',
     reviewRounds: env.SUPERVISOR_REVIEW_ROUNDS,
+    reviewMaxParts: env.SUPERVISOR_REVIEW_MAX_PARTS,
     reviewTimeoutMs: env.SUPERVISOR_REVIEW_TIMEOUT_MINUTES * 60_000,
     reviewModel: env.SUPERVISOR_REVIEW_MODEL,
     antigravityBin: env.SUPERVISOR_ANTIGRAVITY_BIN,

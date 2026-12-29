@@ -178,15 +178,6 @@ describe('a review that fails is never an approval', () => {
     expect(t.task.status.category).toBe('review');
   });
 
-  it('a change that does not fit is not sent', async () => {
-    const t = reviewed(APPROVED);
-    t.agent.script = `require('fs').writeFileSync('big.txt', 'line\\n'.repeat(40000));${WORK}`;
-    await step(t.deps);
-    expect(t.reviewer.messages).toEqual([]);
-    expect(t.task.status.category).toBe('blocked');
-    expect(t.bodies()[0]).toContain('demasiado grande');
-  });
-
   it('a diff over the limit of the buffer blocks the task at once', async () => {
     const t = reviewed(APPROVED);
     t.agent.script = `require('fs').writeFileSync('big.txt', 'line\\n'.repeat(7_000_000));${WORK}`;
@@ -194,6 +185,95 @@ describe('a review that fails is never an approval', () => {
     expect(t.reviewer.messages).toEqual([]);
     expect(t.task.status.category).toBe('blocked');
     expect(t.bodies()[0]).toContain('supera 32 MB');
+  });
+});
+
+describe('a change that does not fit in one review', () => {
+  /** Each file takes 120 KB of the diff, so it needs a part of its own. */
+  const big = (name: string, lines = 20_000) =>
+    `require('fs').writeFileSync('${name}', 'line\\n'.repeat(${lines}));`;
+  function split(...scripts: string[]) {
+    const t = reviewed(...scripts);
+    t.agent.script = big('a.txt') + big('b.txt') + WORK;
+    return t;
+  }
+
+  it('is approved if all the parts and the closing are', async () => {
+    const t = split(APPROVED, APPROVED, verdict({ summary: 'Completa' }));
+    await step(t.deps);
+    const [first, second, closing] = t.reviewer.messages;
+    expect(t.reviewer.messages).toHaveLength(3);
+    for (const message of t.reviewer.messages) {
+      expect(message).toContain('Con filtros');
+      expect(message).toMatch(/<cambiados-\w+>\na\/a\.txt b\/a\.txt\na\/b\.txt b\/b\.txt\na\/new/);
+    }
+    expect(first).toContain('+++ b/a.txt');
+    expect(first).not.toContain('+++ b/b.txt');
+    expect(second).toContain('+++ b/b.txt');
+    expect(second).toContain('+++ b/new.txt');
+    expect(closing).toContain('Parte 2: Bien');
+    expect(t.task.status.category).toBe('review');
+    expect(t.bodies()).toEqual([expect.stringContaining('aprobado')]);
+    expect(t.bodies()[0]).toContain('Revisado en 2 partes. Completa');
+    expect(t.pullRequests[0]!.body).toContain('Aprobado por Antigravity');
+  });
+
+  it('is rejected if one part is, with the problems of all of them', async () => {
+    const other = verdict({ issues: [{ file: 'b.txt', severity: 'low', detail: 'Sobra' }] });
+    const t = split(CHANGES, other, APPROVED);
+    t.deps.config.reviewRounds = 0;
+    await step(t.deps);
+    expect(t.reviewer.messages).toHaveLength(3);
+    expect(t.task.status.category).toBe('blocked');
+    expect(t.bodies()[0]).toContain('Falta la tilde');
+    expect(t.bodies()[0]).toContain('Sobra');
+    expect(t.pullRequests).toEqual([]);
+  });
+
+  it.each([
+    ['dismisses', APPROVED, 'review'],
+    ['confirms', verdict({ verdict: 'changes', missing: ['Los tests'] }), 'blocked'],
+  ])('the closing %s what a part misses', async (_name, closing, category) => {
+    const t = split(verdict({ verdict: 'changes', missing: ['Los tests'] }), APPROVED, closing);
+    t.deps.config.reviewRounds = 0;
+    await step(t.deps);
+    expect(t.reviewer.messages[2]).toContain('Echa en falta: Los tests');
+    expect(t.task.status.category).toBe(category);
+  });
+
+  it.each([
+    ['a part', [APPROVED, 'process.exit(1)']],
+    ['the closing', [APPROVED, APPROVED, 'process.exit(1)']],
+  ])('is not approved if %s fails: everything is reviewed again', async (_name, scripts) => {
+    const t = split(...scripts, APPROVED, APPROVED, APPROVED);
+    await step(t.deps);
+    expect(t.reviewer.messages).toHaveLength(scripts.length + 3);
+    expect(t.task.status.category).toBe('review');
+
+    const twice = split(...scripts, ...scripts, APPROVED);
+    await step(twice.deps);
+    expect(twice.reviewer.messages).toHaveLength(scripts.length * 2);
+    expect(twice.task.status.category).toBe('blocked');
+    expect(twice.bodies()).toEqual([expect.stringContaining('No cuenta como aprobada')]);
+    expect(twice.pullRequests).toEqual([]);
+  });
+
+  it.each([
+    ['a file is too big', big('a.txt') + big('big.txt', 40_000), 5, 'un solo archivo'],
+    ['it needs too many parts', big('a.txt') + big('b.txt'), 1, 'máximo de partes'],
+  ])('is published without a review if %s', async (_name, script, maxParts, reason) => {
+    const t = reviewed(APPROVED);
+    t.agent.script = script + WORK;
+    t.deps.config.reviewMaxParts = maxParts;
+    await step(t.deps);
+    expect(t.reviewer.messages).toEqual([]);
+    expect(t.task.status.category).toBe('review');
+    expect(t.bodies()).toEqual([expect.stringContaining('Sin revisar')]);
+    expect(t.bodies()[0]).toContain(reason);
+    const [pr] = t.pullRequests;
+    expect(pr!.body).toContain('Sin revisar');
+    expect(pr!.body).not.toContain('Aprobado');
+    expect(pr!.warning).toContain('Sin revisar');
   });
 });
 
