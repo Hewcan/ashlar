@@ -8,7 +8,7 @@ import type {
   WebhookSecret,
   webhookUpdateSchema,
 } from '@ashlar/shared';
-import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Config } from '../config.ts';
 import type { Db, Executor, Tx } from '../db/client.ts';
@@ -175,7 +175,7 @@ export async function sendTest(
   const [latest] = await db
     .select({ id: tasks.id })
     .from(tasks)
-    .where(eq(tasks.boardId, board.id))
+    .where(and(eq(tasks.boardId, board.id), isNull(tasks.deletedAt)))
     .orderBy(desc(tasks.number))
     .limit(1);
   const task = latest && (await taskDetails(db, latest.id));

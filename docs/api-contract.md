@@ -22,7 +22,8 @@ Los esquemas viven en `packages/shared`. Errores: `application/problem+json` (`P
 | `POST /tasks`                           | `taskCreateSchema`      | `201 Task`                                                       |
 | `GET /tasks/:key`                       |                         | `Task`                                                           |
 | `PATCH /tasks/:key`                     | `taskUpdateSchema`      | `Task`; `409 version_conflict`                                   |
-| `DELETE /tasks/:key`                    |                         | `{ ok }`                                                         |
+| `DELETE /tasks/:key`                    |                         | `{ ok }`; va a la papelera (`GET /tasks?deleted=true`)           |
+| `POST /tasks/:key/restore`              |                         | `Task`; `404` si no está en la papelera                          |
 | `POST /tasks/:key/move`                 | `taskMoveSchema`        | `Task` (sin `before`/`after`: al final)                          |
 | `GET /tasks/:key/comments`              |                         | `Comment[]` (antiguos primero)                                   |
 | `POST /tasks/:key/comments`             | `commentInputSchema`    | `201 Comment`                                                    |

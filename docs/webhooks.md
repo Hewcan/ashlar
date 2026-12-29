@@ -9,12 +9,13 @@ Los webhooks se configuran en cada tablero, pestaña **Webhooks**. Solo se puede
 | `task.created`                    | Se crea una tarea                        |                                  |
 | `task.updated`                    | Cambia cualquier campo salvo el estado   | `changes[]`                      |
 | `task.status_changed`             | Cambia el estado                         | `change.from`, `change.to`       |
+| `task.deleted`                    | La tarea va a la papelera                |                                  |
 | `comment.added`                   | Comentario nuevo                         | `comment`                        |
 | `sprint.started`, `sprint.closed` | Cambio de sprint                         | `sprint`, y el resumen al cerrar |
 | `task.cleanup_due`                | Una vez al día, si hay ramas que limpiar | `cleanup`                        |
 | `webhook.test`                    | Botón «Enviar prueba»                    |                                  |
 
-Crear una tarea directamente en un estado genera `task.created`, no `task.status_changed`.
+Crear una tarea directamente en un estado genera `task.created`, no `task.status_changed`. Restaurarla de la papelera genera `task.updated` con el campo `deletedAt`.
 
 Ejemplo:
 

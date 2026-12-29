@@ -162,6 +162,47 @@ describe('tasks', () => {
     expect((await admin.get(`/tasks/${task.key}`)).status).toBe(404);
     expect((await create('Siguiente')).key).not.toBe(task.key);
   });
+
+  it('restores deleted tasks with their comments, labels and history', async () => {
+    await admin.post('/boards', { key: 'BIN', name: 'BIN' });
+    const input = { board: 'BIN', title: 'Papelera', status: 'En curso', labels: ['IA'] };
+    const task = (await admin.post('/tasks', input)).body;
+    const path = `/tasks/${task.key}`;
+    const listed = async (query = '') =>
+      (await admin.get(`/tasks?board=BIN${query}`)).body.items.map((t: { key: string }) => t.key);
+    const counts = async () => [
+      (await admin.get('/boards/BIN')).body.openTasks,
+      (await admin.get('/boards/BIN/sprints/active')).body.total,
+    ];
+    await admin.post(`${path}/comments`, { body: 'hola' });
+    expect((await admin.post(`${path}/restore`)).status).toBe(404);
+
+    expect((await admin.delete(path)).status).toBe(200);
+    expect((await admin.delete(path)).status).toBe(404);
+    expect((await admin.patch(path, { title: 'x' })).status).toBe(404);
+    expect((await admin.get(`${path}/comments`)).status).toBe(404);
+    expect(await listed()).toEqual([]);
+    expect(await listed('&deleted=true')).toEqual([task.key]);
+    expect(await counts()).toEqual([0, 0]);
+
+    expect((await admin.post(`${path}/restore`)).body).toMatchObject({
+      key: task.key,
+      status: { name: 'En curso' },
+      labels: [{ name: 'IA' }],
+      commentCount: 1,
+      sprint: { status: 'active' },
+    });
+    expect(await listed()).toEqual([task.key]);
+    expect(await listed('&deleted=true')).toEqual([]);
+    expect(await counts()).toEqual([1, 1]);
+    const history = (await admin.get(`${path}/activity`)).body;
+    expect(history.map((entry: { action: string }) => entry.action)).toEqual([
+      'restored',
+      'deleted',
+      'commented',
+      'created',
+    ]);
+  });
 });
 
 it('builds valid branch names', () => {

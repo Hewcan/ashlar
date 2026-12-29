@@ -74,6 +74,8 @@ export const activityAction = pgEnum('activity_action', [
   'claimed',
   'released',
   'branch_cleaned',
+  'deleted',
+  'restored',
 ]);
 
 /** Fractional index. Byte order is required, whatever the database locale is. */
@@ -193,6 +195,8 @@ export const tasks = pgTable(
     updatedAt: at('updated_at').notNull().defaultNow(),
     startedAt: at('started_at'),
     doneAt: at('done_at'),
+    /** In the trash. It keeps its status, sprint and rank, so board upkeep still applies to it. */
+    deletedAt: at('deleted_at'),
   },
   (t) => [
     unique('tasks_board_number_unique').on(t.boardId, t.number),

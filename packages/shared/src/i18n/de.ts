@@ -258,7 +258,11 @@ export const de: Messages = {
     history: 'Verlauf',
     delete: 'Aufgabe löschen',
     deleteWarning:
-      'Die Aufgabe und ihre Kommentare werden gelöscht. Das kann nicht rückgängig gemacht werden.',
+      'Die Aufgabe und ihre Kommentare kommen in den Papierkorb. Du kannst sie in den Board-Einstellungen wiederherstellen.',
+    trash: 'Papierkorb',
+    trashEmpty: 'Der Papierkorb ist leer.',
+    restore: 'Wiederherstellen',
+    restoreItem: (key) => `${key} wiederherstellen`,
     changed:
       'Dieser Text wurde geändert, während du ihn bearbeitet hast. Beim Speichern ersetzt du die aktuelle Version:',
     saveTitle: 'Titel speichern',
@@ -291,6 +295,8 @@ export const de: Messages = {
       claimed: 'hat die Aufgabe übernommen',
       released: 'hat die Aufgabe freigegeben',
       branch_cleaned: 'hat den Branch aufgeräumt',
+      deleted: 'hat die Aufgabe gelöscht',
+      restored: 'hat die Aufgabe wiederhergestellt',
     },
     reason: 'Grund',
     merge: 'Merge',
@@ -491,6 +497,7 @@ export const de: Messages = {
       'task.created': 'Aufgabe erstellt',
       'task.updated': 'Aufgabe bearbeitet',
       'task.status_changed': 'Statuswechsel',
+      'task.deleted': 'Aufgabe gelöscht',
       'comment.added': 'Kommentar hinzugefügt',
       'sprint.started': 'Sprint gestartet',
       'sprint.closed': 'Sprint abgeschlossen',
@@ -501,6 +508,7 @@ export const de: Messages = {
     events: {
       'task.created': 'Wenn eine Aufgabe erstellt wird',
       'task.updated': 'Wenn eine Aufgabe bearbeitet wird',
+      'task.deleted': 'Wenn eine Aufgabe gelöscht wird',
       'comment.added': 'Wenn eine Aufgabe kommentiert wird',
       'sprint.started': 'Wenn ein Sprint beginnt',
       'sprint.closed': 'Wenn ein Sprint abgeschlossen wird',

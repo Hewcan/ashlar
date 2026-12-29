@@ -81,7 +81,7 @@ export async function taskRoutes(app: App, { db }: AppDeps): Promise<void> {
       config: { audit: 'task.delete' },
       schema: {
         tags: ['tasks'],
-        summary: 'Delete a task',
+        summary: 'Move a task to the trash',
         params: taskParams,
         response: { 200: okSchema },
       },
@@ -90,6 +90,19 @@ export async function taskRoutes(app: App, { db }: AppDeps): Promise<void> {
       await service.deleteTask(db, request.principal!, request.params.key);
       return ok;
     },
+  );
+  app.post(
+    '/tasks/:key/restore',
+    {
+      config: { audit: 'task.restore' },
+      schema: {
+        tags: ['tasks'],
+        summary: 'Take a task out of the trash',
+        params: taskParams,
+        response: { 200: taskSchema },
+      },
+    },
+    (request) => service.restoreTask(db, request.principal!, request.params.key),
   );
   app.post(
     '/tasks/:key/move',

@@ -1,11 +1,17 @@
 import { eq, sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import type { Tx } from '../src/db/client.ts';
-import { agents, boards, comments, sprints } from '../src/db/schema.ts';
+import { agents, boards, comments, sprints, tasks } from '../src/db/schema.ts';
 import type { Principal } from '../src/lib/access.ts';
 import { deleteBoard } from '../src/services/boards.ts';
 import { syncSprints } from '../src/services/sprints.ts';
-import { addComment, claimTask, deleteTask, updateTask } from '../src/services/tasks.ts';
+import {
+  addComment,
+  claimTask,
+  deleteTask,
+  restoreTask,
+  updateTask,
+} from '../src/services/tasks.ts';
 import { setupApp } from './helpers.ts';
 
 const { admin, db } = await setupApp({ N8N_URL: 'http://n8n:5678' });
@@ -110,17 +116,21 @@ it.each([
   expect((await get(task)).sprint.id).toBe(b.second.id);
 });
 
-// Deleting a task cascades to its comments, which stops it with the task already locked.
-const holdComment = (id: string) => (tx: Tx) =>
-  tx.select().from(comments).where(eq(comments.id, id)).for('update');
-
-it('survives deleting a task during the rollover', async () => {
+it('moves a task deleted during the rollover to the next sprint too', async () => {
   const b = await setup();
   const task = await b.create({ status: 'En curso' });
-  const comment = await addComment(db, bot, task, 'hi');
-  await interleave(holdComment(comment.id), () => deleteTask(db, bot, task), b.rollOver);
+  await interleave(
+    (tx) => tx.select().from(tasks).where(eq(tasks.boardId, b.id)).for('update'),
+    () => deleteTask(db, bot, task),
+    b.rollOver,
+  );
   expect((await admin.get(`/tasks/${task}`)).status).toBe(404);
+  expect((await restoreTask(db, bot, task)).sprint?.id).toBe(b.second.id);
 });
+
+// Deleting a board cascades to the comments, which stops it with its tasks already locked.
+const holdComment = (id: string) => (tx: Tx) =>
+  tx.select().from(comments).where(eq(comments.id, id)).for('update');
 
 it('does not deadlock when deleting a board while one of its tasks is claimed', async () => {
   const b = await setup();

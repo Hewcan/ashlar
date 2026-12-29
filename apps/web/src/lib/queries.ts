@@ -52,11 +52,19 @@ export const agentsQuery = queryOptions({
 export const boardQuery = (key: string) =>
   queryOptions({ queryKey: keys.board(key), queryFn: () => api<Board>(`/boards/${key}`) });
 
-async function fetchTasks(board: string): Promise<TaskSummary[]> {
+async function fetchTasks(
+  board: string,
+  extra: Record<string, string> = {},
+): Promise<TaskSummary[]> {
   const items: TaskSummary[] = [];
   let cursor: string | null = null;
   do {
-    const query = new URLSearchParams({ board, limit: '500', ...(cursor ? { cursor } : {}) });
+    const query = new URLSearchParams({
+      board,
+      limit: '500',
+      ...extra,
+      ...(cursor ? { cursor } : {}),
+    });
     const page: TaskPage = await api<TaskPage>(`/tasks?${query}`);
     items.push(...page.items);
     cursor = page.nextCursor;
@@ -66,6 +74,13 @@ async function fetchTasks(board: string): Promise<TaskSummary[]> {
 
 export const tasksQuery = (board: string) =>
   queryOptions({ queryKey: keys.tasks(board), queryFn: () => fetchTasks(board) });
+
+/** Last deleted first. Its key is under `tasks`, so whatever refreshes the tasks refreshes it. */
+export const trashQuery = (board: string) =>
+  queryOptions({
+    queryKey: [...keys.tasks(board), 'trash'],
+    queryFn: () => fetchTasks(board, { deleted: 'true', sort: 'updatedAt', order: 'desc' }),
+  });
 
 export const taskQuery = (key: string) =>
   queryOptions({ queryKey: keys.task(key), queryFn: () => api<Task>(`/tasks/${key}`) });

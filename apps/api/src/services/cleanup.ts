@@ -50,6 +50,7 @@ async function dueItems(db: Executor, scope: SQL | undefined, now: Date): Promis
     select 1 from ${tasks} other join ${statuses} s on s.id = other.status_id
     where other.board_id = "tasks"."board_id" and other.id <> "tasks"."id"
       and other.branch = "tasks"."branch" and s.category <> 'done'
+      and other.deleted_at is null
   )`;
   // Skipped and failed branches stay on the list until someone deals with them.
   const alreadyClean = sql`exists (
@@ -69,6 +70,7 @@ async function dueItems(db: Executor, scope: SQL | undefined, now: Date): Promis
         eq(boards.cleanupEnabled, true),
         isNull(boards.archivedAt),
         eq(statuses.category, 'done'),
+        isNull(tasks.deletedAt),
         isNotNull(tasks.branch),
         sql`${tasks.doneAt} <= ${now.toISOString()}::timestamptz - make_interval(days => ${boards.cleanupAfterDays})`,
         sql`not ${alreadyClean}`,
@@ -111,7 +113,7 @@ export async function listResults(
     .from(branchCleanups)
     .innerJoin(tasks, eq(tasks.id, branchCleanups.taskId))
     .innerJoin(boards, eq(boards.id, tasks.boardId))
-    .where(scopeOf(principal, board))
+    .where(and(scopeOf(principal, board), isNull(tasks.deletedAt)))
     .orderBy(desc(branchCleanups.createdAt))
     .limit(limit);
   return rows.map(({ result, number, boardKey }) => toResult(result, `${boardKey}-${number}`));

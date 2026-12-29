@@ -48,6 +48,17 @@ describe('branch cleanup', () => {
     expect((await b.due())[0]).toMatchObject({ repoPath: '/srv/c', defaultBranch: 'main' });
   });
 
+  it('ignores the tasks in the trash', async () => {
+    const b = await setup();
+    await admin.delete(`/tasks/${await b.finished('deleted', 'merged')}`);
+    await b.finished('shared', 'merged');
+    const other = (await admin.post('/tasks', { board: b.key, title: 'x', status: 'En curso' }))
+      .body;
+    await admin.put(`/tasks/${other.key}/branch`, { branch: 'shared' });
+    await admin.delete(`/tasks/${other.key}`);
+    expect(await b.actions()).toEqual({ shared: 'delete' });
+  });
+
   it('deletes unmerged branches only with the explicit option', async () => {
     const b = await setup({ cleanupDeleteUnmerged: true, cleanupAfterDays: 5 });
     await b.finished('unmerged', 'unmerged', 6);

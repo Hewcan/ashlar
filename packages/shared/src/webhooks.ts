@@ -5,6 +5,7 @@ export const WEBHOOK_EVENTS = [
   'task.created',
   'task.updated',
   'task.status_changed',
+  'task.deleted',
   'comment.added',
   'sprint.started',
   'sprint.closed',
@@ -31,6 +32,7 @@ const TASK_EVENTS: WebhookEvent[] = [
   'task.created',
   'task.updated',
   'task.status_changed',
+  'task.deleted',
   'comment.added',
 ];
 
