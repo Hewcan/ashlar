@@ -49,7 +49,7 @@ async function summarize(db: Executor, sprintId: string): Promise<Omit<SprintSum
     .innerJoin(statuses, eq(statuses.id, tasks.statusId))
     .innerJoin(boards, eq(boards.id, tasks.boardId))
     .leftJoin(agents, eq(agents.id, tasks.agentId))
-    .where(eq(tasks.sprintId, sprintId))
+    .where(and(eq(tasks.sprintId, sprintId), isNull(tasks.deletedAt)))
     .orderBy(asc(statuses.position), asc(tasks.rank));
   const done = rows.filter(({ status }) => status.category === 'done');
   const points = (list: typeof rows) =>

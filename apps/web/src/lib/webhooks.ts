@@ -9,7 +9,9 @@ export const eventText = (event: string) =>
 export const hasStatusFields = (event: WebhookEvent) => event === 'task.status_changed';
 
 export const hasTaskFields = (event: WebhookEvent) =>
-  ['task.created', 'task.updated', 'task.status_changed', 'comment.added'].includes(event);
+  ['task.created', 'task.updated', 'task.status_changed', 'task.deleted', 'comment.added'].includes(
+    event,
+  );
 
 /** Drops the conditions that the event of the rule does not accept. */
 export function cleanRule(rule: RuleDraft): RuleDraft {

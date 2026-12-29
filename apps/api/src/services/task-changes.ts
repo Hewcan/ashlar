@@ -30,6 +30,8 @@ export async function applyChange(tx: Tx, principal: Principal, change: TaskChan
     .set({ ...patch, version: sql`${tasks.version} + 1`, updatedAt: new Date() })
     .where(eq(tasks.id, task.id));
   await tx.insert(activity).values({ taskId: task.id, actor: principal.actor, action, changes });
+  // Nobody is told about what happens to a task in the trash.
+  if (task.deletedAt) return;
 
   const details = await taskDetails(tx, task.id);
   const base = { boardId: task.boardId, task: details };

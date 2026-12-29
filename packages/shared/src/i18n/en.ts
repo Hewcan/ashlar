@@ -255,7 +255,12 @@ export const en = {
     comments: 'Comments',
     history: 'History',
     delete: 'Delete task',
-    deleteWarning: 'The task and its comments will be deleted. This cannot be undone.',
+    deleteWarning:
+      'The task and its comments will go to the trash. You can restore it from the board settings.',
+    trash: 'Trash',
+    trashEmpty: 'The trash is empty.',
+    restore: 'Restore',
+    restoreItem: (key: string) => `Restore ${key}`,
     changed:
       'This text changed while you were editing it. If you save, you will replace the current version:',
     saveTitle: 'Save title',
@@ -288,6 +293,8 @@ export const en = {
       claimed: 'claimed the task',
       released: 'released the task',
       branch_cleaned: 'cleaned up the branch',
+      deleted: 'deleted the task',
+      restored: 'restored the task',
     },
     reason: 'Reason',
     merge: 'Merge',
@@ -487,6 +494,7 @@ export const en = {
       'task.created': 'Task created',
       'task.updated': 'Task edited',
       'task.status_changed': 'Status change',
+      'task.deleted': 'Task deleted',
       'comment.added': 'Comment added',
       'sprint.started': 'Sprint started',
       'sprint.closed': 'Sprint closed',
@@ -498,6 +506,7 @@ export const en = {
     events: {
       'task.created': 'When a task is created',
       'task.updated': 'When a task is edited',
+      'task.deleted': 'When a task is deleted',
       'comment.added': 'When a task gets a comment',
       'sprint.started': 'When a sprint starts',
       'sprint.closed': 'When a sprint is closed',

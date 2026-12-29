@@ -131,6 +131,25 @@ describe('webhooks', () => {
     ]);
   });
 
+  it('announces deleted and restored tasks, but nothing while they are in the trash', async () => {
+    const events = ['task.updated', 'task.status_changed', 'task.deleted'];
+    const b = await setup(events.map((event) => ({ event })));
+    const task = await b.task({ status: 'Por revisar' });
+    await admin.delete(`/tasks/${task.key}`);
+    const removed = `/boards/${b.key}/statuses/${b.status('Por revisar')}/delete`;
+    expect((await admin.post(removed, { moveTo: b.status('Por hacer') })).status).toBe(200);
+    const restored = await admin.post(`/tasks/${task.key}/restore`);
+    expect(restored.body.status.name).toBe('Por hacer');
+    await flush();
+    const payloads = received
+      .map(({ body }) => JSON.parse(body))
+      .sort((x, y) => x.occurredAt.localeCompare(y.occurredAt));
+    expect(payloads).toMatchObject([
+      { type: 'task.deleted', task: { key: task.key, status: { name: 'Por revisar' } } },
+      { type: 'task.updated', changes: [{ field: 'deletedAt', to: null }] },
+    ]);
+  });
+
   it('can ignore the changes made by one API key', async () => {
     const b = await setup([]);
     const key = (await admin.post('/api-keys', { name: 'n8n', allBoards: 'write' })).body;

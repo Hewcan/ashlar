@@ -256,7 +256,11 @@ export const it: Messages = {
     history: 'Cronologia',
     delete: 'Elimina attività',
     deleteWarning:
-      "L'attività e i suoi commenti saranno eliminati. Questa azione non può essere annullata.",
+      "L'attività e i suoi commenti andranno nel cestino. Puoi ripristinarla dalle impostazioni della bacheca.",
+    trash: 'Cestino',
+    trashEmpty: 'Il cestino è vuoto.',
+    restore: 'Ripristina',
+    restoreItem: (key) => `Ripristina ${key}`,
     changed:
       'Questo testo è cambiato mentre lo modificavi. Se salvi, sostituirai la versione attuale:',
     saveTitle: 'Salva titolo',
@@ -289,6 +293,8 @@ export const it: Messages = {
       claimed: "ha preso in carico l'attività",
       released: "ha rilasciato l'attività",
       branch_cleaned: 'ha ripulito il branch',
+      deleted: "ha eliminato l'attività",
+      restored: "ha ripristinato l'attività",
     },
     reason: 'Motivo',
     merge: 'Merge',
@@ -486,6 +492,7 @@ export const it: Messages = {
       'task.created': 'Attività creata',
       'task.updated': 'Attività modificata',
       'task.status_changed': 'Cambio di stato',
+      'task.deleted': 'Attività eliminata',
       'comment.added': 'Commento aggiunto',
       'sprint.started': 'Sprint iniziato',
       'sprint.closed': 'Sprint chiuso',
@@ -496,6 +503,7 @@ export const it: Messages = {
     events: {
       'task.created': "Quando si crea un'attività",
       'task.updated': "Quando si modifica un'attività",
+      'task.deleted': "Quando si elimina un'attività",
       'comment.added': "Quando si commenta un'attività",
       'sprint.started': 'Quando inizia uno sprint',
       'sprint.closed': 'Quando si chiude uno sprint',
