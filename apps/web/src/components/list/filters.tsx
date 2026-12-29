@@ -1,6 +1,6 @@
 import { PRIORITIES } from '@ashlar/shared';
 import type { Agent, Board, Sprint } from '@ashlar/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '../../lib/i18n.ts';
 import type { ListSearch } from '../../lib/list.ts';
 import { Input, Select } from '../ui.tsx';
@@ -8,7 +8,16 @@ import { Input, Select } from '../ui.tsx';
 const DEBOUNCE_MS = 300;
 
 /** Text box that reports its value once the user pauses. */
-function SearchText({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function SearchText({
+  value,
+  placeholder,
+  onChange,
+}: {
+  value: string;
+  placeholder: string;
+  /** Must be stable: a new function restarts the wait. */
+  onChange: (value: string) => void;
+}) {
   const [text, setText] = useState(value);
   const sent = useRef(value);
 
@@ -33,7 +42,7 @@ function SearchText({ value, onChange }: { value: string; onChange: (value: stri
     <Input
       type="search"
       aria-label={t.board.filterByText}
-      placeholder={t.list.search}
+      placeholder={placeholder}
       maxLength={200}
       className="sm:!w-56"
       value={text}
@@ -85,6 +94,7 @@ export function ListFilters({
     ],
   ];
 
+  const changeText = useCallback((q: string) => onChange({ q }), [onChange]);
   const active = filters.filter(([name]) => search[name]).length;
   const selects = filters.map(([name, any, options]) => (
     <Select
@@ -105,7 +115,7 @@ export function ListFilters({
 
   return (
     <search className="flex flex-wrap gap-2">
-      <SearchText value={search.q ?? ''} onChange={(q) => onChange({ q })} />
+      <SearchText value={search.q ?? ''} placeholder={t.list.search} onChange={changeText} />
       {collapsed ? (
         <details className="w-full">
           <summary className="flex min-h-9 cursor-pointer items-center rounded-lg border border-border bg-surface px-3">

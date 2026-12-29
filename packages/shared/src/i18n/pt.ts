@@ -99,6 +99,13 @@ export const pt: Messages = {
     unknown_push_service: 'O serviço de notificações deste navegador não é compatível.',
     unknown_task: 'A tarefa de referência não existe mais.',
   },
+  errorPages: {
+    notFound: 'Página não encontrada',
+    notFoundText: 'O endereço está errado ou a página não existe mais.',
+    home: 'Ir para os quadros',
+    error: 'Algo deu errado',
+    reload: 'Recarregar a página',
+  },
   offline: {
     title: 'Sem conexão',
     text: 'Não é possível acessar o Ashlar. Verifique a rede ou a VPN.',
@@ -178,6 +185,7 @@ export const pt: Messages = {
     anyAssignee: 'Qualquer responsável',
     newTask: 'Nova tarefa…',
     newTaskIn: (where) => `Nova tarefa em ${where}`,
+    createdHidden: (task: string) => `${task} foi criada, mas os filtros a ocultam.`,
     createTaskIn: (where) => `Criar tarefa em ${where}`,
     moveTo: 'Mover para…',
     moveTaskTo: (task) => `Mover ${task} para…`,

@@ -1,9 +1,10 @@
 import type { DraggableAttributes, DraggableSyntheticListeners } from '@dnd-kit/core';
 import { ArrowRightLeft, GripVertical } from 'lucide-react';
+import { useState } from 'react';
 import type { DOMAttributes, Ref } from 'react';
 import { errorMessage } from '../../lib/api.ts';
 import { t } from '../../lib/i18n.ts';
-import { Button } from '../ui.tsx';
+import { Button, Dialog } from '../ui.tsx';
 
 const iconButton = 'grid size-9 shrink-0 place-items-center rounded-lg hover:bg-border/40';
 
@@ -38,7 +39,7 @@ export function DragHandle({
   );
 }
 
-/** Moving without dragging. */
+/** Moving without dragging. Not a <select>: some browsers change it with every arrow key. */
 export function MoveMenu({
   taskKey,
   options,
@@ -48,28 +49,48 @@ export function MoveMenu({
   options: (readonly [string, string])[];
   onSelect: (value: string) => void;
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <span className={`${iconButton} relative outline-accent focus-within:outline-2`}>
-      <ArrowRightLeft size={14} aria-hidden />
-      <select
+    // Keeps the button and the dialog from starting a drag.
+    <span
+      role="presentation"
+      className="contents"
+      onMouseDown={(event) => event.stopPropagation()}
+      onTouchStart={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        aria-haspopup="dialog"
         aria-label={t.board.moveTaskTo(taskKey)}
         title={t.board.moveTo}
-        value=""
-        onChange={(event) => onSelect(event.target.value)}
-        // Keeps the menu from starting a drag.
-        onMouseDown={(event) => event.stopPropagation()}
-        onTouchStart={(event) => event.stopPropagation()}
-        className="absolute inset-0 cursor-pointer opacity-0"
+        onClick={() => setOpen(true)}
+        className={iconButton}
       >
-        <option value="" disabled>
-          {t.board.moveTo}
-        </option>
-        {options.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
+        <ArrowRightLeft size={14} aria-hidden />
+      </button>
+      {open && (
+        <Dialog
+          title={t.board.moveTaskTo(taskKey)}
+          onClose={() => setOpen(false)}
+          className="w-full max-w-xs text-sm"
+        >
+          <ul className="space-y-1">
+            {options.map(([value, label]) => (
+              <li key={value}>
+                <Button
+                  className="w-full !justify-start text-left pointer-coarse:min-h-11"
+                  onClick={() => {
+                    setOpen(false);
+                    onSelect(value);
+                  }}
+                >
+                  {label}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Dialog>
+      )}
     </span>
   );
 }

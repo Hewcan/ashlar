@@ -76,6 +76,57 @@
 }
 
 @layer components {
+  .select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%238a8378' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 0.5rem center;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .select:disabled {
+    opacity: 0.5;
+  }
+  /* Browsers that allow it also show the list of options with the palette. */
+  @supports (appearance: base-select) {
+    .select,
+    .select::picker(select) {
+      appearance: base-select;
+    }
+    .select {
+      overflow: hidden;
+    }
+    .select::picker-icon {
+      display: none;
+    }
+    .select::picker(select) {
+      max-width: calc(100vw - 1rem);
+      max-height: min(20rem, 50dvh);
+      margin-block: 0.25rem;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 0.5rem;
+      background: var(--surface);
+      color: var(--text);
+      padding: 0.25rem;
+      box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+    }
+    .select option {
+      min-height: 2.25rem;
+      border-radius: 0.375rem;
+      padding: 0.25rem 0.5rem;
+      white-space: normal;
+    }
+    .select option:is(:hover, :focus-visible):not(:disabled) {
+      background: color-mix(in srgb, var(--border) 60%, transparent);
+    }
+    .select option:checked {
+      font-weight: 500;
+    }
+    .select option:disabled {
+      color: var(--text-muted);
+    }
+  }
   /* <progress> with the palette instead of the native colours. */
   .progress {
     appearance: none;

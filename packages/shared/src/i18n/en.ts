@@ -97,6 +97,13 @@ export const en = {
     unknown_push_service: 'The notification service of this browser is not supported.',
     unknown_task: 'The reference task no longer exists.',
   },
+  errorPages: {
+    notFound: 'Page not found',
+    notFoundText: 'The address is wrong or the page no longer exists.',
+    home: 'Go to the boards',
+    error: 'Something has gone wrong',
+    reload: 'Reload the page',
+  },
   offline: {
     title: 'You are offline',
     text: 'Ashlar cannot be reached. Check your network or VPN.',
@@ -177,6 +184,7 @@ export const en = {
     anyAssignee: 'Any assignee',
     newTask: 'New task…',
     newTaskIn: (where: string) => `New task in ${where}`,
+    createdHidden: (task: string) => `${task} has been created, but the filters hide it.`,
     createTaskIn: (where: string) => `Create task in ${where}`,
     moveTo: 'Move to…',
     moveTaskTo: (task: string) => `Move ${task} to…`,

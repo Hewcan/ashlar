@@ -2,9 +2,10 @@ import { MERGE_STATUSES, PRIORITIES } from '@ashlar/shared';
 import type { Board, MergeStatus, Priority, Task } from '@ashlar/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ExternalLink, X } from 'lucide-react';
-import { useState } from 'react';
-import type { ComponentProps, FormEvent } from 'react';
+import { useRef, useState } from 'react';
+import type { ComponentProps, FocusEvent, KeyboardEvent } from 'react';
 import { t } from '../../lib/i18n.ts';
+import { fold } from '../../lib/order.ts';
 import { agentsQuery, sprintsQuery } from '../../lib/queries.ts';
 import { actorText, formatDate } from '../../lib/text.ts';
 import { Button, Field, Input, Select } from '../ui.tsx';
@@ -36,16 +37,36 @@ function CommitInput({
 
 function Labels({ task, board, update }: { task: Task; board: Board; update: UpdateTask }) {
   const names = task.labels.map((label) => label.name);
+  const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const options = board.labels.filter(
+    (label) => !names.includes(label.name) && fold(label.name).includes(fold(text.trim())),
+  );
+  const expanded = open && options.length > 0;
 
-  function add(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const name = String(new FormData(form).get('label')).trim();
+  function add(value: string) {
+    const name = value.trim();
     if (!name) return;
     if (!names.some((item) => item.toLowerCase() === name.toLowerCase())) {
       update.mutate({ labels: [...names, name] });
     }
-    form.reset();
+    setText('');
+    // The chosen button disappears. Focusing the text box opens the list, so close it after.
+    input.current?.focus();
+    setOpen(false);
+  }
+
+  function onBlur(event: FocusEvent<HTMLInputElement | HTMLButtonElement>) {
+    if (!event.currentTarget.form?.contains(event.relatedTarget)) setOpen(false);
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !expanded) return;
+    // Closes the list, not the dialog around it.
+    event.preventDefault();
+    input.current?.focus();
+    setOpen(false);
   }
 
   return (
@@ -70,23 +91,55 @@ function Labels({ task, board, update }: { task: Task; board: Board; update: Upd
           </li>
         ))}
       </ul>
-      <form onSubmit={add}>
+      <form
+        className="relative"
+        onSubmit={(event) => {
+          event.preventDefault();
+          add(text);
+        }}
+      >
         <Input
-          name="label"
-          list="task-labels"
+          ref={input}
+          autoComplete="off"
           maxLength={40}
           placeholder={t.task.addLabelHint}
           aria-label={t.task.addLabel}
+          value={text}
+          onChange={(event) => {
+            setText(event.target.value);
+            setOpen(true);
+          }}
+          onFocus={() => setOpen(true)}
+          onClick={() => setOpen(true)}
+          onBlur={onBlur}
+          onKeyDown={onKeyDown}
         />
-        <datalist id="task-labels">
-          {board.labels
-            .filter((label) => !names.includes(label.name))
-            .map((label) => (
-              <option key={label.id} value={label.name}>
-                {label.name}
-              </option>
+        {expanded && (
+          <ul
+            aria-label={t.common.labels}
+            className="absolute inset-x-0 z-10 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
+          >
+            {options.map((label) => (
+              <li key={label.id}>
+                <button
+                  type="button"
+                  // Safari does not focus buttons: the blur would close the list before the click.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onBlur={onBlur}
+                  onKeyDown={onKeyDown}
+                  onClick={() => add(label.name)}
+                  className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-border/60 focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
+                >
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ background: label.color }}
+                  />
+                  <span className="min-w-0 break-words">{label.name}</span>
+                </button>
+              </li>
             ))}
-        </datalist>
+          </ul>
+        )}
       </form>
     </div>
   );

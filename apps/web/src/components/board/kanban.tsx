@@ -1,6 +1,7 @@
 import type { Sprint, Status, TaskSummary } from '@ashlar/shared';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
 import { useNavigate } from '@tanstack/react-router';
+import type { ComponentProps } from 'react';
 import { columnOf, groupByStatus, positionIn, sendTo } from '../../lib/order.ts';
 import type { Columns } from '../../lib/order.ts';
 import { patchForStatus } from '../../lib/sprints.ts';
@@ -13,6 +14,7 @@ export function Kanban({
   board,
   statuses,
   tasks,
+  create,
   onDragChange,
   move,
   sprint,
@@ -21,6 +23,7 @@ export function Kanban({
   statuses: Status[];
   /** Already filtered: positions are computed against what is on screen. */
   tasks: TaskSummary[];
+  create: ComponentProps<typeof Column>['create'];
   onDragChange: (dragging: boolean) => void;
   move: ReturnType<typeof useMove>;
   /** Null when the board has sprints turned off. */
@@ -58,7 +61,13 @@ export function Kanban({
       {/* Snapping fights the auto-scroll while dragging. */}
       <div className={`flex items-start gap-3 overflow-x-auto pb-4 ${draggedKey ? '' : 'snap-x'}`}>
         {statuses.map((status) => (
-          <Column key={status.id} board={board} status={status} taskKeys={columns[status.id] ?? []}>
+          <Column
+            key={status.id}
+            board={board}
+            status={status}
+            taskKeys={columns[status.id] ?? []}
+            create={create}
+          >
             {columns[status.id]?.map((key) => {
               const task = byKey.get(key);
               return (

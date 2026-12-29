@@ -1,4 +1,4 @@
-import type { TaskCreate } from '@ashlar/shared';
+import type { Task, TaskCreate, TaskSummary } from '@ashlar/shared';
 import { Plus } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
@@ -10,13 +10,16 @@ export function QuickCreate({
   board,
   where,
   values,
+  visible,
 }: {
   board: string;
   /** Name of the column or section, for the accessible labels. */
   where: string;
-  values: Pick<TaskCreate, 'status' | 'sprint'>;
+  values: Pick<TaskCreate, 'status' | 'sprint' | 'labels' | 'assignee'>;
+  /** Whether the current filters show a task. Without it, all of them are shown. */
+  visible?: (task: TaskSummary) => boolean;
 }) {
-  const create = useApiMutation([keys.tasks(board), keys.boards, keys.sprints(board)]);
+  const create = useApiMutation<Task>([keys.tasks(board), keys.boards, keys.sprints(board)]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -42,6 +45,9 @@ export function QuickCreate({
           <Plus size={16} aria-hidden />
         </Button>
       </div>
+      <output className="block text-xs text-muted">
+        {create.data && visible?.(create.data) === false && t.board.createdHidden(create.data.key)}
+      </output>
       <ErrorText>{create.error && errorMessage(create.error)}</ErrorText>
     </form>
   );
