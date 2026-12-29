@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from 'react';
 import { t } from '../lib/i18n.ts';
 
@@ -25,8 +25,9 @@ export function Button({
   );
 }
 
+// Touch screens: comfortable targets, and 16px text because iOS zooms in on anything smaller.
 export const inputClass =
-  'w-full min-h-9 rounded-lg border border-border bg-bg px-3 py-1.5 text-text placeholder:text-muted';
+  'w-full min-h-9 rounded-lg border border-border bg-bg px-3 py-1.5 text-text placeholder:text-muted pointer-coarse:min-h-11 pointer-coarse:text-base';
 
 export function Field({
   label,
@@ -68,8 +69,9 @@ export function Logo({ className = '' }: { className?: string }) {
   );
 }
 
+/** Native <select>: keyboard and forms come from the browser, the looks from styles.css. */
 export function Select({ className = '', ...props }: ComponentProps<'select'>) {
-  return <select className={`${inputClass} ${className}`} {...props} />;
+  return <select className={`${inputClass} select pr-8 ${className}`} {...props} />;
 }
 
 export function Textarea({ className = '', ...props }: ComponentProps<'textarea'>) {
@@ -89,6 +91,7 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -98,6 +101,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
       // Nested dialogs bubble these events through React, hence the target checks.
       onCancel={(event) => {
         if (event.target !== event.currentTarget) return;
@@ -112,7 +116,9 @@ export function Dialog({
     >
       <div className="space-y-4 p-4 sm:p-6">
         <div className="flex items-start gap-2">
-          <h2 className="mr-auto min-w-0 text-lg font-medium">{title}</h2>
+          <h2 id={titleId} className="mr-auto min-w-0 text-lg font-medium">
+            {title}
+          </h2>
           <Button variant="ghost" aria-label={t.common.close} onClick={onClose}>
             <X size={18} />
           </Button>

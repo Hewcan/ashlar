@@ -100,6 +100,13 @@ export const fr: Messages = {
     unknown_push_service: "Le service de notifications de ce navigateur n'est pas pris en charge.",
     unknown_task: "La tâche de référence n'existe plus.",
   },
+  errorPages: {
+    notFound: 'Page introuvable',
+    notFoundText: "L'adresse est incorrecte ou la page n'existe plus.",
+    home: 'Aller aux tableaux',
+    error: "Une erreur s'est produite",
+    reload: 'Recharger la page',
+  },
   offline: {
     title: 'Hors ligne',
     text: 'Impossible de joindre Ashlar. Vérifiez le réseau ou le VPN.',
@@ -181,6 +188,7 @@ export const fr: Messages = {
     anyAssignee: 'Tous les responsables',
     newTask: 'Nouvelle tâche…',
     newTaskIn: (where) => `Nouvelle tâche dans ${where}`,
+    createdHidden: (task: string) => `${task} a été créée, mais les filtres la masquent.`,
     createTaskIn: (where) => `Créer une tâche dans ${where}`,
     moveTo: 'Déplacer vers…',
     moveTaskTo: (task) => `Déplacer ${task} vers…`,

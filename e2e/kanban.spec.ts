@@ -34,6 +34,60 @@ test('edits a task from its shareable link', async ({ page, board }) => {
     .toBe('urgent');
 });
 
+test('keeps board filters in the URL and applies them to new tasks', async ({ page, board }) => {
+  await page.request.post('/api/v1/tasks', { data: { board, title: 'Roja', labels: ['Rojo'] } });
+  await page.request.post('/api/v1/tasks', { data: { board, title: 'Verde' } });
+  await page.goto(`/b/${board}`);
+  await expect(page.getByText('Verde')).toBeVisible();
+  await page.getByLabel('Filter by label').selectOption('Rojo');
+  await expect(page.getByText('Verde')).toBeHidden();
+  await page.reload();
+  await expect(page.getByText('Roja')).toBeVisible();
+  await expect(page.getByText('Verde')).toBeHidden();
+  const title = page.getByRole('textbox', { name: 'New task in Por hacer' });
+  await title.fill('Heredada');
+  await title.press('Enter');
+  await expect(page.getByRole('button', { name: 'Heredada' })).toBeVisible();
+
+  await page.getByRole('searchbox').fill('roja');
+  await expect(page.getByRole('button', { name: 'Heredada' })).toBeHidden();
+  // Hiding a task that was already created is not worth a notice.
+  await expect(page.getByText(/the filters hide it/)).toBeHidden();
+  await title.fill('Escondida');
+  await title.press('Enter');
+  await expect(page.getByText(`${board}-4 has been created, but the filters`)).toBeVisible();
+});
+
+test('moves a task with the keyboard only after confirming', async ({ page, board }) => {
+  await page.request.post('/api/v1/tasks', {
+    data: { board, title: 'Mover esto', status: 'Por hacer' },
+  });
+  let moves = 0;
+  page.on('request', (request) => request.url().endsWith('/move') && moves++);
+  await page.goto(`/b/${board}`);
+  const name = `Move ${board}-1 to…`;
+  await page.getByRole('button', { name }).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const option = page.getByRole('dialog', { name }).getByRole('button', { name: 'En curso' });
+  await option.focus();
+  expect(moves).toBe(0);
+  const saved = page.waitForResponse((response) => response.url().endsWith('/move'));
+  await page.keyboard.press('Enter');
+  expect((await saved).status()).toBe(200);
+  await expect(
+    page.getByRole('region', { name: 'En curso' }).getByText('Mover esto'),
+  ).toBeVisible();
+  expect(moves).toBe(1);
+});
+
+test('shows a page of its own for unknown addresses', async ({ page }) => {
+  await page.goto('/no/existe');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await page.getByRole('link', { name: 'Go to the boards' }).click();
+  await expect(page.getByRole('heading', { name: 'Boards' })).toBeVisible();
+});
+
 test('never scrolls the page sideways on a small phone', async ({ page, board }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of [

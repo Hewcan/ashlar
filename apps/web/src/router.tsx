@@ -9,7 +9,8 @@ import {
 import { Shell } from './components/shell.tsx';
 import { ApiError } from './lib/api.ts';
 import { sessionQuery } from './lib/session.ts';
-import { parseListSearch } from './lib/list.ts';
+import { parseBoardSearch, parseListSearch } from './lib/list.ts';
+import { ErrorPage, NotFoundPage } from './pages/error.tsx';
 import { LoginPage } from './pages/login.tsx';
 
 /** The session can end at any time: go back to the login page and remember where we were. */
@@ -69,6 +70,7 @@ const board = createRoute({
   getParentRoute: () => shell,
   path: '/b/$key',
   component: lazyRouteComponent(() => import('./pages/board.tsx'), 'BoardPage'),
+  validateSearch: parseBoardSearch,
 });
 
 const boardSettings = createRoute({
@@ -150,6 +152,8 @@ export const router = createRouter({
   ]),
   context: { queryClient },
   defaultPreload: 'intent',
+  defaultErrorComponent: ErrorPage,
+  defaultNotFoundComponent: NotFoundPage,
 });
 
 declare module '@tanstack/react-router' {

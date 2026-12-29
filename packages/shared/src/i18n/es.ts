@@ -98,6 +98,13 @@ export const es: Messages = {
     unknown_push_service: 'El servicio de notificaciones de este navegador no está admitido.',
     unknown_task: 'La tarea de referencia ya no existe.',
   },
+  errorPages: {
+    notFound: 'Página no encontrada',
+    notFoundText: 'La dirección no es correcta o la página ya no existe.',
+    home: 'Ir a los tableros',
+    error: 'Algo ha fallado',
+    reload: 'Recargar la página',
+  },
   offline: {
     title: 'Sin conexión',
     text: 'No se puede llegar a Ashlar. Comprueba la red o la VPN.',
@@ -179,6 +186,7 @@ export const es: Messages = {
     anyAssignee: 'Cualquier responsable',
     newTask: 'Nueva tarea…',
     newTaskIn: (where) => `Nueva tarea en ${where}`,
+    createdHidden: (task: string) => `Se ha creado ${task}, pero los filtros la ocultan.`,
     createTaskIn: (where) => `Crear tarea en ${where}`,
     moveTo: 'Mover a…',
     moveTaskTo: (task) => `Mover ${task} a…`,

@@ -98,6 +98,13 @@ export const it: Messages = {
     unknown_push_service: 'Il servizio di notifiche di questo browser non è supportato.',
     unknown_task: "L'attività di riferimento non esiste più.",
   },
+  errorPages: {
+    notFound: 'Pagina non trovata',
+    notFoundText: "L'indirizzo non è corretto o la pagina non esiste più.",
+    home: 'Vai alle bacheche',
+    error: 'Qualcosa è andato storto',
+    reload: 'Ricarica la pagina',
+  },
   offline: {
     title: 'Sei offline',
     text: 'Impossibile raggiungere Ashlar. Controlla la rete o la VPN.',
@@ -180,6 +187,7 @@ export const it: Messages = {
     anyAssignee: 'Qualsiasi responsabile',
     newTask: 'Nuova attività…',
     newTaskIn: (where) => `Nuova attività in ${where}`,
+    createdHidden: (task: string) => `${task} è stata creata, ma i filtri la nascondono.`,
     createTaskIn: (where) => `Crea attività in ${where}`,
     moveTo: 'Sposta in…',
     moveTaskTo: (task) => `Sposta ${task} in…`,

@@ -45,7 +45,7 @@ export function TaskTable({
   return (
     // Bounded height keeps the horizontal scrollbar on screen when the columns do not fit.
     <div className="relative max-h-[calc(100dvh-13rem)] overflow-auto rounded-xl border border-border bg-surface [scrollbar-color:var(--text-muted)_transparent] [scrollbar-width:thin]">
-      <table className="w-full text-left [&_select]:!border-transparent [&_select]:!bg-transparent [&_select]:!px-0.5 [&_select:focus]:!border-border [&_select:focus]:!bg-bg [&_select:hover]:!border-border [&_select:hover]:!bg-bg">
+      <table className="w-full text-left [&_select]:!border-transparent [&_select]:!bg-transparent [&_select]:bg-[position:right_0.125rem_center] [&_select]:!pr-5 [&_select]:!pl-0.5 [&_select:focus]:!border-border [&_select:focus]:!bg-bg [&_select:hover]:!border-border [&_select:hover]:!bg-bg">
         <thead className="sticky top-0 z-10 bg-surface">
           <tr className="border-b border-border">
             {columns().map(({ label, sort: column, title }) => {

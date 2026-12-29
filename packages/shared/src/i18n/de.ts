@@ -100,6 +100,13 @@ export const de: Messages = {
     unknown_push_service: 'Der Benachrichtigungsdienst dieses Browsers wird nicht unterstützt.',
     unknown_task: 'Die Referenzaufgabe existiert nicht mehr.',
   },
+  errorPages: {
+    notFound: 'Seite nicht gefunden',
+    notFoundText: 'Die Adresse ist falsch oder die Seite existiert nicht mehr.',
+    home: 'Zu den Boards',
+    error: 'Etwas ist schiefgelaufen',
+    reload: 'Seite neu laden',
+  },
   offline: {
     title: 'Keine Verbindung',
     text: 'Ashlar ist nicht erreichbar. Prüfe das Netzwerk oder das VPN.',
@@ -182,6 +189,7 @@ export const de: Messages = {
     anyAssignee: 'Alle Zuständigen',
     newTask: 'Neue Aufgabe…',
     newTaskIn: (where) => `Neue Aufgabe in ${where}`,
+    createdHidden: (task: string) => `${task} wurde erstellt, aber die Filter blenden sie aus.`,
     createTaskIn: (where) => `Aufgabe in ${where} erstellen`,
     moveTo: 'Verschieben nach…',
     moveTaskTo: (task) => `${task} verschieben nach…`,

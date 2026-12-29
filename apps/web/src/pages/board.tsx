@@ -1,15 +1,18 @@
+import type { TaskSummary } from '@ashlar/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useParams } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useCallback } from 'react';
 import { Kanban } from '../components/board/kanban.tsx';
 import { useBoardTasks } from '../components/board/use-move.ts';
 import { MoveError } from '../components/board/controls.tsx';
-import { Button, ErrorText, Input, Select } from '../components/ui.tsx';
+import { SearchText } from '../components/list/filters.tsx';
+import { Button, ErrorText, Select } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
 import { t } from '../lib/i18n.ts';
+import { parseBoardSearch } from '../lib/list.ts';
+import type { BoardSearch } from '../lib/list.ts';
 import { matches } from '../lib/order.ts';
-import type { Filters } from '../lib/order.ts';
-import { boardQuery, sprintsQuery } from '../lib/queries.ts';
+import { agentsQuery, boardQuery, sprintsQuery } from '../lib/queries.ts';
 import { formatRange, inCurrentScope } from '../lib/sprints.ts';
 
 const toggle = 'aria-pressed:border-accent aria-pressed:font-medium';
@@ -20,9 +23,24 @@ export function BoardPage() {
 }
 
 function BoardView({ boardKey }: { boardKey: string }) {
-  const [filters, setFilters] = useState<Filters>({ text: '', label: '', assignee: '' });
-  const [everything, setEverything] = useState(false);
+  const filters = parseBoardSearch(useSearch({ from: '/shell/b/$key' }));
+  const { label, assignee } = filters;
+  const everything = filters.scope === 'all';
+  const navigate = useNavigate({ from: '/b/$key' });
+  const set = useCallback(
+    (change: Partial<Record<keyof BoardSearch, string>>) =>
+      void navigate({
+        search: (previous) => ({
+          task: previous.task,
+          ...parseBoardSearch({ ...previous, ...change }),
+        }),
+        replace: true,
+      }),
+    [navigate],
+  );
+  const setText = useCallback((q: string) => set({ q }), [set]);
   const board = useQuery(boardQuery(boardKey));
+  const agents = useQuery(agentsQuery);
   const { tasks, move, onDragChange } = useBoardTasks(boardKey);
   const enabled = board.data?.sprintsEnabled ?? false;
   const sprints = useQuery({ ...sprintsQuery(boardKey), enabled, refetchInterval: 60_000 });
@@ -41,12 +59,21 @@ function BoardView({ boardKey }: { boardKey: string }) {
     );
   }
 
-  const assignees = new Map(
-    tasks.data.flatMap((task) =>
+  const assignees = new Map([
+    ['user', t.common.me],
+    ...(agents.data ?? []).map((agent) => [agent.slug, agent.name] as const),
+    ...tasks.data.flatMap((task) =>
       task.assignee ? [[task.assignee.slug, task.assignee.name] as const] : [],
     ),
-  );
-  const set = (change: Partial<Filters>) => setFilters((current) => ({ ...current, ...change }));
+  ]);
+  // The URL may name a deleted agent or label: the active filter must be seen, but not inherited.
+  const assigneeExists = !!assignee && assignees.has(assignee);
+  if (assignee && assignee !== 'none' && !assigneeExists) assignees.set(assignee, assignee);
+  const labels = board.data.labels.map((item) => item.name);
+  const labelExists = !!label && labels.includes(label);
+  if (label && !labelExists) labels.push(label);
+  const visible = (task: TaskSummary) =>
+    matches(task, filters) && (!enabled || everything || inCurrentScope(task));
 
   return (
     <main className="space-y-3 p-3 sm:p-4">
@@ -58,14 +85,14 @@ function BoardView({ boardKey }: { boardKey: string }) {
             <Button
               aria-pressed={!everything}
               className={toggle}
-              onClick={() => setEverything(false)}
+              onClick={() => set({ scope: '' })}
             >
               {t.common.activeSprint}
             </Button>
             <Button
               aria-pressed={everything}
               className={toggle}
-              onClick={() => setEverything(true)}
+              onClick={() => set({ scope: 'all' })}
             >
               {t.board.all}
             </Button>
@@ -78,29 +105,22 @@ function BoardView({ boardKey }: { boardKey: string }) {
         </div>
       )}
       <search className="flex flex-wrap gap-2">
-        <Input
-          type="search"
-          aria-label={t.board.filterByText}
-          placeholder={t.board.filter}
-          className="sm:!w-56"
-          value={filters.text}
-          onChange={(event) => set({ text: event.target.value })}
-        />
+        <SearchText value={filters.q ?? ''} placeholder={t.board.filter} onChange={setText} />
         <Select
           aria-label={t.board.filterByLabel}
-          className="!w-auto"
-          value={filters.label}
+          className="!w-auto max-w-full"
+          value={label ?? ''}
           onChange={(event) => set({ label: event.target.value })}
         >
           <option value="">{t.board.allLabels}</option>
-          {board.data.labels.map((label) => (
-            <option key={label.id}>{label.name}</option>
+          {labels.map((name) => (
+            <option key={name}>{name}</option>
           ))}
         </Select>
         <Select
           aria-label={t.board.filterByAssignee}
-          className="!w-auto"
-          value={filters.assignee}
+          className="!w-auto max-w-full"
+          value={assignee ?? ''}
           onChange={(event) => set({ assignee: event.target.value })}
         >
           <option value="">{t.board.anyAssignee}</option>
@@ -117,9 +137,15 @@ function BoardView({ boardKey }: { boardKey: string }) {
       <Kanban
         board={boardKey}
         statuses={board.data.statuses}
-        tasks={tasks.data.filter(
-          (task) => matches(task, filters) && (!enabled || everything || inCurrentScope(task)),
-        )}
+        tasks={tasks.data.filter(visible)}
+        create={{
+          visible,
+          values: {
+            // The API creates unknown labels, which would bring back a deleted one.
+            ...(labelExists && { labels: [label] }),
+            ...(assigneeExists && { assignee }),
+          },
+        }}
         move={move}
         sprint={enabled ? { active } : null}
         onDragChange={onDragChange}

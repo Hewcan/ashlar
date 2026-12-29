@@ -42,6 +42,21 @@ export function parseListSearch(raw: Record<string, unknown>): ListSearch {
   return search;
 }
 
+export type BoardSearch = Pick<ListSearch, 'q' | 'label' | 'assignee'> & {
+  /** Without it, a board with sprints only shows the active one and the backlog. */
+  scope?: 'all';
+};
+
+export function parseBoardSearch(raw: Record<string, unknown>): BoardSearch {
+  const { q, label, assignee } = parseListSearch(raw);
+  return {
+    ...(q && { q }),
+    ...(label && { label }),
+    ...(assignee && { assignee }),
+    ...(raw.scope === 'all' && { scope: 'all' }),
+  };
+}
+
 export function toTaskQuery(board: string, search: ListSearch, cursor = ''): URLSearchParams {
   const query = new URLSearchParams({ board, limit: String(PAGE_SIZE) });
   for (const name of [...LIST_FILTERS, 'sort', 'order'] as const) {

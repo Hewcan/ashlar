@@ -21,7 +21,7 @@ export function SearchPage() {
     <main className="space-y-3 p-3 sm:p-4">
       <h1 className="text-xl font-medium">{t.shell.search}</h1>
       <search>
-        <SearchText value={q} onChange={change} />
+        <SearchText value={q} placeholder={t.list.search} onChange={change} />
       </search>
       {text && <GlobalTasks filter={{ q: text }} />}
     </main>

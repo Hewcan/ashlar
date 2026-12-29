@@ -1,4 +1,5 @@
 import type { TaskMove, TaskSummary } from '@ashlar/shared';
+import type { BoardSearch } from './list.ts';
 
 /** Task keys of each list (kanban column or backlog section), by list id. */
 export type Columns = Record<string, string[]>;
@@ -97,20 +98,14 @@ export function applyMove(
 export const isStale = (task: TaskSummary, now = Date.now()) =>
   task.status.category === 'in_progress' && now - Date.parse(task.updatedAt) > STALE_MS;
 
-export interface Filters {
-  text: string;
-  label: string;
-  assignee: string;
-}
-
-const fold = (text: string) =>
+export const fold = (text: string) =>
   text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase();
 
-export function matches(task: TaskSummary, { text, label, assignee }: Filters): boolean {
-  if (text && !fold(`${task.key} ${task.title}`).includes(fold(text))) return false;
+export function matches(task: TaskSummary, { q, label, assignee }: BoardSearch): boolean {
+  if (q && !fold(`${task.key} ${task.title}`).includes(fold(q))) return false;
   if (label && !task.labels.some((item) => item.name === label)) return false;
   if (assignee === 'none') return !task.assignee;
   return !assignee || task.assignee?.slug === assignee;

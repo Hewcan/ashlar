@@ -1,7 +1,7 @@
 import type { Status } from '@ashlar/shared';
 import { useDroppable } from '@dnd-kit/core';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { StatusIcon } from '../icons.tsx';
 import { QuickCreate } from './quick-create.tsx';
 
@@ -9,11 +9,14 @@ export function Column({
   board,
   status,
   taskKeys,
+  create,
   children,
 }: {
   board: string;
   status: Status;
   taskKeys: string[];
+  /** What the filters say about new tasks. */
+  create: Pick<ComponentProps<typeof QuickCreate>, 'values' | 'visible'>;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: status.id });
@@ -32,7 +35,12 @@ export function Column({
           {children}
         </ul>
       </SortableContext>
-      <QuickCreate board={board} where={status.name} values={{ status: status.id }} />
+      <QuickCreate
+        {...create}
+        board={board}
+        where={status.name}
+        values={{ ...create.values, status: status.id }}
+      />
     </section>
   );
 }
