@@ -11,7 +11,7 @@ import {
   Eye,
   TriangleAlert,
 } from 'lucide-react';
-import { PRIORITY_LABELS } from '../lib/text.ts';
+import { t } from '../lib/i18n.ts';
 
 const CATEGORY_ICONS = {
   backlog: CircleDashed,
@@ -36,7 +36,7 @@ const PRIORITY_ICONS = {
 
 export function PriorityIcon({ priority }: { priority: Priority }) {
   const Icon = PRIORITY_ICONS[priority];
-  const label = `Prioridad ${PRIORITY_LABELS[priority].toLowerCase()}`;
+  const label = t.priorityOf(t.priorities[priority]);
   return (
     <span title={label} className={priority === 'urgent' ? 'text-danger' : 'text-muted'}>
       <Icon size={14} aria-hidden />

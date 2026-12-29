@@ -1,6 +1,6 @@
 import { PRIORITIES } from '@ashlar/shared';
 import type { Agent, Board, Priority, TaskSummary, TaskUpdate } from '@ashlar/shared';
-import { PRIORITY_LABELS } from '../../lib/text.ts';
+import { t } from '../../lib/i18n.ts';
 import { PriorityIcon, StatusIcon } from '../icons.tsx';
 import { Select } from '../ui.tsx';
 
@@ -21,7 +21,7 @@ export function StatusSelect({ task, board, pending, onUpdate }: RowProps) {
     <span className="flex items-center gap-1">
       <StatusIcon category={task.status.category} color={task.status.color} />
       <Select
-        aria-label={`Estado de ${task.key}`}
+        aria-label={t.list.statusOf(task.key)}
         className={selectClass}
         disabled={!!pending}
         value={pending?.status ?? task.status.id}
@@ -42,7 +42,7 @@ export function PrioritySelect({ task, pending, onUpdate }: RowProps) {
     <span className="flex items-center gap-1">
       <PriorityIcon priority={task.priority} />
       <Select
-        aria-label={`Prioridad de ${task.key}`}
+        aria-label={t.list.priorityOf(task.key)}
         className={selectClass}
         disabled={!!pending}
         value={pending?.priority ?? task.priority}
@@ -50,7 +50,7 @@ export function PrioritySelect({ task, pending, onUpdate }: RowProps) {
       >
         {PRIORITIES.map((priority) => (
           <option key={priority} value={priority}>
-            {PRIORITY_LABELS[priority]}
+            {t.priorities[priority]}
           </option>
         ))}
       </Select>
@@ -62,14 +62,16 @@ export function AssigneeSelect({ task, agents, pending, onUpdate }: RowProps) {
   const value = pending?.assignee === undefined ? task.assignee?.slug : pending.assignee;
   return (
     <Select
-      aria-label={`Responsable de ${task.key}`}
+      aria-label={t.list.assigneeOf(task.key)}
       className={selectClass}
       disabled={!!pending}
       value={value ?? ''}
       onChange={(event) => onUpdate({ assignee: event.target.value || null })}
     >
-      <option value="">Sin responsable</option>
-      <option value="user">{task.assignee?.type === 'user' ? task.assignee.name : 'Yo'}</option>
+      <option value="">{t.common.unassigned}</option>
+      <option value="user">
+        {task.assignee?.type === 'user' ? task.assignee.name : t.common.me}
+      </option>
       {agents.map((agent) => (
         <option key={agent.id} value={agent.slug}>
           {agent.name}

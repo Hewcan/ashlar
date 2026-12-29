@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../lib/api.ts';
+import { t } from '../lib/i18n.ts';
 import { suggestKey } from '../lib/order.ts';
 import { keys, useApiMutation } from '../lib/queries.ts';
 import { BoardFields, readBoardFields } from './board-fields.tsx';
@@ -32,9 +33,9 @@ export function NewBoardDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <Dialog title="Nuevo tablero" onClose={onClose}>
+    <Dialog title={t.boards.new} onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
-        <Field label="Nombre">
+        <Field label={t.common.name}>
           <Input
             name="name"
             required
@@ -43,7 +44,7 @@ export function NewBoardDialog({ onClose }: { onClose: () => void }) {
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
-        <Field label="Clave" hint="De 2 a 10 letras o cifras. No se puede cambiar después.">
+        <Field label={t.common.key} hint={t.boards.newKeyHint}>
           <Input
             required
             pattern="[A-Z][A-Z0-9]{1,9}"
@@ -55,9 +56,9 @@ export function NewBoardDialog({ onClose }: { onClose: () => void }) {
         <BoardFields />
         <ErrorText>{create.error && errorMessage(create.error)}</ErrorText>
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancelar</Button>
+          <Button onClick={onClose}>{t.common.cancel}</Button>
           <Button type="submit" variant="primary" disabled={create.isPending}>
-            Crear tablero
+            {t.boards.create}
           </Button>
         </div>
       </form>

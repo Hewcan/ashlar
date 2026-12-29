@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import type { Executor } from '../db/client.ts';
 import { boards, notifications, pushSubscriptions, settings } from '../db/schema.ts';
 import type { Principal } from '../lib/access.ts';
+import { getMessages } from './language.ts';
 
 const KEY = 'notifications';
 const DEFAULTS: NotificationSettings = { taskReview: true, webhookFailed: true };
@@ -62,9 +63,10 @@ export async function notifyWebhookFailure(
 ): Promise<void> {
   const [board] = await db.select().from(boards).where(eq(boards.id, boardId));
   if (!board) return;
+  const { push } = await getMessages(db);
   await notify(db, 'webhookFailed', {
-    title: `Webhook fallido: ${webhook.name}`,
-    body: `${board.name}: se agotaron los reintentos de ${webhook.event}`,
+    title: push.webhookFailed(webhook.name),
+    body: push.webhookFailedBody(board.name, webhook.event),
     url: `/b/${board.key}/webhooks`,
   });
 }

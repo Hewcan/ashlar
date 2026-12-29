@@ -13,8 +13,8 @@ it('describes a card, flagging work in progress without recent changes', () => {
     />,
   );
   expect(screen.getByRole('button', { name: 'Tarea WEB-7' })).toBeTruthy();
-  expect(screen.getByText('Prioridad urgente')).toBeTruthy();
-  expect(screen.getByText('Parada')).toBeTruthy();
+  expect(screen.getByText('Urgent priority')).toBeTruthy();
+  expect(screen.getByText('Stalled')).toBeTruthy();
 });
 
 it('shows blocked statuses as a circle with a cross', () => {

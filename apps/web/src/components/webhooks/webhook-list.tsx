@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { useApiMutation, webhookConfigQuery, webhooksQuery } from '../../lib/queries.ts';
 import { describeRule } from '../../lib/webhooks.ts';
 import { SecretDialog } from '../secret-dialog.tsx';
@@ -30,24 +31,23 @@ export function WebhookList({ board }: { board: Board }) {
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-medium">Webhooks</h2>
+        <h2 className="text-lg font-medium">{t.common.webhooks}</h2>
         <Button
           variant="primary"
           disabled={!config.data}
           onClick={() => setAction({ type: 'create' })}
         >
-          <Plus size={16} aria-hidden /> Nuevo webhook
+          <Plus size={16} aria-hidden /> {t.webhooks.new}
         </Button>
       </div>
       <ErrorText>{error && errorMessage(error)}</ErrorText>
       <output className="block text-muted">
-        {test.data && `Prueba de «${test.data.webhook.name}» enviada: mira el registro.`}
+        {test.data && t.webhooks.testSent(test.data.webhook.name)}
       </output>
-      {webhooks.isPending && <p className="text-muted">Cargando…</p>}
+      {webhooks.isPending && <p className="text-muted">{t.common.loading}</p>}
       {webhooks.data?.length === 0 && (
         <p className="rounded-xl border border-dashed border-border p-6 text-muted">
-          No hay webhooks. Un webhook avisa a n8n u otra aplicación cuando pasa algo en este
-          tablero, por ejemplo cuando una tarea llega a revisión.
+          {t.webhooks.none}
         </p>
       )}
       <ul className="space-y-2">
@@ -74,7 +74,8 @@ export function WebhookList({ board }: { board: Board }) {
                     })
                   }
                 />
-                Activo<span className="sr-only">: {webhook.name}</span>
+                {t.webhooks.active}
+                <span className="sr-only">: {webhook.name}</span>
               </label>
             </div>
             {webhook.rules.length ? (
@@ -84,24 +85,24 @@ export function WebhookList({ board }: { board: Board }) {
                 ))}
               </ul>
             ) : (
-              <p className="text-muted">Sin reglas.</p>
+              <p className="text-muted">{t.webhooks.noRules}</p>
             )}
             <div className="flex flex-wrap gap-1">
               <Button
                 disabled={test.isPending}
                 onClick={() => test.mutate({ path: `${path}/${webhook.id}/test`, method: 'POST' })}
               >
-                Enviar prueba
+                {t.common.sendTest}
               </Button>
               <Button
                 variant="ghost"
                 disabled={!config.data}
                 onClick={() => setAction({ type: 'edit', webhook })}
               >
-                Editar
+                {t.common.edit}
               </Button>
               <Button variant="danger" onClick={() => setAction({ type: 'delete', webhook })}>
-                Borrar
+                {t.common.delete}
               </Button>
             </div>
           </li>
@@ -121,25 +122,25 @@ export function WebhookList({ board }: { board: Board }) {
       )}
       {action?.type === 'delete' && (
         <ConfirmDialog
-          title={`Borrar «${action.webhook.name}»`}
-          confirmLabel="Borrar"
+          title={t.common.deleteItem(action.webhook.name)}
+          confirmLabel={t.common.delete}
           onClose={close}
           onConfirm={() => {
             write.mutate({ path: `${path}/${action.webhook.id}`, method: 'DELETE' });
             close();
           }}
         >
-          <p>Se dejará de llamar a esta URL. No se puede deshacer.</p>
+          <p>{t.webhooks.deleteWarning}</p>
         </ConfirmDialog>
       )}
       {secret && (
         <SecretDialog
-          title="Guarda el secreto del webhook"
-          label="Secreto"
+          title={t.webhooks.saveSecret}
+          label={t.webhooks.secret}
           secret={secret}
           onClose={() => setSecret(null)}
         >
-          <p>Solo se muestra ahora. Úsalo para verificar la firma HMAC en n8n.</p>
+          <p>{t.webhooks.secretHint}</p>
         </SecretDialog>
       )}
     </section>

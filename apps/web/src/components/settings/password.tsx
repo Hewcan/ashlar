@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { useApiMutation } from '../../lib/queries.ts';
 import { sessionQuery } from '../../lib/session.ts';
 import { Button, ErrorText, Field, Input } from '../ui.tsx';
@@ -37,15 +38,12 @@ export function Password() {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-medium">Contraseña</h2>
+      <h2 className="text-lg font-medium">{t.password.title}</h2>
       <form onSubmit={submit} className="max-w-sm space-y-3">
-        <Field label="Contraseña actual">
+        <Field label={t.password.current}>
           <Input name="currentPassword" type="password" autoComplete="current-password" required />
         </Field>
-        <Field
-          label="Contraseña nueva"
-          hint="Mínimo 12 caracteres. Se cerrarán todas las sesiones."
-        >
+        <Field label={t.password.new} hint={t.password.newHint}>
           <Input
             name="newPassword"
             type="password"
@@ -54,14 +52,14 @@ export function Password() {
             required
           />
         </Field>
-        <Field label="Repite la contraseña nueva">
+        <Field label={t.password.repeat}>
           <Input name="repeat" type="password" autoComplete="new-password" required />
         </Field>
         <ErrorText>
-          {mismatch ? 'Las contraseñas no coinciden.' : change.error && errorMessage(change.error)}
+          {mismatch ? t.password.mismatch : change.error && errorMessage(change.error)}
         </ErrorText>
         <Button type="submit" disabled={change.isPending}>
-          Cambiar contraseña
+          {t.password.submit}
         </Button>
       </form>
     </section>

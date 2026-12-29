@@ -7,7 +7,19 @@ const ctx = await setupApp();
 describe('authentication', () => {
   it('rejects anonymous requests and accepts a session', async () => {
     expect((await ctx.anonymous.get('/auth/session')).status).toBe(401);
-    expect((await ctx.admin.get('/auth/session')).body).toEqual({ username: 'admin' });
+    expect((await ctx.admin.get('/auth/session')).body).toEqual({
+      username: 'admin',
+      language: 'en',
+    });
+  });
+
+  it('remembers the language in every session', async () => {
+    expect((await ctx.anonymous.put('/auth/language', { language: 'fr' })).status).toBe(401);
+    expect((await ctx.admin.put('/auth/language', { language: 'xx' })).status).toBe(400);
+    expect((await ctx.admin.put('/auth/language', { language: 'fr' })).status).toBe(200);
+    expect((await ctx.admin.get('/auth/session')).body.language).toBe('fr');
+    const credentials = { username: 'admin', password: PASSWORD };
+    expect((await ctx.anonymous.post('/auth/login', credentials)).body.language).toBe('fr');
   });
 
   it('gives the same answer for a wrong password and an unknown user', async () => {

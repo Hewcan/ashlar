@@ -5,6 +5,7 @@ import { MoveError } from '../components/board/controls.tsx';
 import { useBoardTasks } from '../components/board/use-move.ts';
 import { ErrorText } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
+import { t } from '../lib/i18n.ts';
 import { boardQuery, sprintsQuery } from '../lib/queries.ts';
 
 export function BacklogPage() {
@@ -20,18 +21,20 @@ function BacklogView({ boardKey }: { boardKey: string }) {
 
   return (
     <main className="max-w-4xl space-y-3 p-3 sm:p-4">
-      <h1 className="text-xl font-medium break-words">Backlog de {board.data?.name ?? boardKey}</h1>
+      <h1 className="text-xl font-medium break-words">
+        {t.backlog.titleOf(board.data?.name ?? boardKey)}
+      </h1>
       <ErrorText>{error && errorMessage(error)}</ErrorText>
       <MoveError move={move} />
       {board.data && !board.data.sprintsEnabled && (
         <p className="text-muted">
-          Los sprints están desactivados.{' '}
+          {t.common.sprintsDisabled}{' '}
           <Link
             to="/b/$key/ajustes"
             params={{ key: boardKey }}
             className="text-accent-text underline"
           >
-            Activarlos en ajustes
+            {t.common.sprintsEnable}
           </Link>
         </p>
       )}
@@ -44,7 +47,7 @@ function BacklogView({ boardKey }: { boardKey: string }) {
           onDragChange={onDragChange}
         />
       ) : (
-        !error && <p className="text-muted">Cargando…</p>
+        !error && <p className="text-muted">{t.common.loading}</p>
       )}
     </main>
   );

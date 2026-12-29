@@ -95,4 +95,4 @@ Duplicados: `409 board_key_taken`, `409 name_taken`. Referencias desconocidas: `
 | `POST /notifications/unsubscribe`   | `{ endpoint }`                                         | `{ ok }`                             |
 | `POST /notifications/test`          |                                                        | `{ ok }` (llega en unos segundos)    |
 
-El push llega al service worker como JSON `{ title, body, url }`, con `url` relativa.
+El push llega al service worker como JSON `{ title, body, url }`, con `url` relativa. Los textos van en el idioma elegido, que forma parte de la sesión (`{ username, language }`) y se cambia con `PUT /auth/language` (`{ language }`).

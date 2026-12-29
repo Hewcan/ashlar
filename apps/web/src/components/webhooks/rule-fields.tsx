@@ -2,8 +2,9 @@ import { WEBHOOK_EVENTS } from '@ashlar/shared';
 import type { WebhookEvent } from '@ashlar/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
+import { t } from '../../lib/i18n.ts';
 import { apiKeysQuery } from '../../lib/queries.ts';
-import { cleanRule, EVENT_LABELS, hasStatusFields, hasTaskFields } from '../../lib/webhooks.ts';
+import { cleanRule, hasStatusFields, hasTaskFields } from '../../lib/webhooks.ts';
 import type { RuleDraft, RuleNames } from '../../lib/webhooks.ts';
 import { Button, Field, Select } from '../ui.tsx';
 
@@ -33,7 +34,7 @@ function Condition({
             {name}
           </option>
         ))}
-        {missing && <option value={value}>No disponible</option>}
+        {missing && <option value={value}>{t.webhooks.unavailable}</option>}
       </Select>
     </Field>
   );
@@ -58,15 +59,15 @@ export function RuleFields({
 
   return (
     <fieldset className="space-y-3 rounded-lg border border-border p-3">
-      <legend className="px-1 font-medium">Regla {index + 1}</legend>
-      <Field label="Evento">
+      <legend className="px-1 font-medium">{t.webhooks.rule(index + 1)}</legend>
+      <Field label={t.webhooks.event}>
         <Select
           value={rule.event}
           onChange={(event) => set({ event: event.target.value as WebhookEvent })}
         >
           {WEBHOOK_EVENTS.map((event) => (
             <option key={event} value={event}>
-              {EVENT_LABELS[event]}
+              {t.webhooks.events[event]}
             </option>
           ))}
         </Select>
@@ -75,15 +76,15 @@ export function RuleFields({
         {hasStatusFields(rule.event) && (
           <>
             <Condition
-              label="Desde"
-              any="Cualquier estado"
+              label={t.webhooks.from}
+              any={t.webhooks.anyStatus}
               value={rule.fromStatusId}
               options={statuses}
               onChange={(fromStatusId) => set({ fromStatusId })}
             />
             <Condition
-              label="Hasta"
-              any="Cualquier estado"
+              label={t.webhooks.to}
+              any={t.webhooks.anyStatus}
               value={rule.toStatusId}
               options={statuses}
               onChange={(toStatusId) => set({ toStatusId })}
@@ -93,15 +94,15 @@ export function RuleFields({
         {hasTaskFields(rule.event) && (
           <>
             <Condition
-              label="Etiqueta"
-              any="Cualquiera"
+              label={t.webhooks.label}
+              any={t.webhooks.any}
               value={rule.labelId}
               options={[...names.labels]}
               onChange={(labelId) => set({ labelId })}
             />
             <Condition
-              label="Responsable"
-              any="Cualquiera"
+              label={t.common.assignee}
+              any={t.webhooks.any}
               value={rule.assignee}
               options={[...names.assignees]}
               onChange={(assignee) => set({ assignee })}
@@ -110,9 +111,9 @@ export function RuleFields({
         )}
       </div>
       <Condition
-        label="Ignorar cambios de esta API key"
-        any="Ninguna"
-        hint="Evita bucles: elige la clave con la que n8n escribe en Ashlar."
+        label={t.webhooks.ignoreKey}
+        any={t.webhooks.noKey}
+        hint={t.webhooks.ignoreKeyHint}
         value={rule.ignoreApiKeyId}
         options={(apiKeys.data ?? [])
           .filter((key) => !key.revokedAt)
@@ -120,7 +121,7 @@ export function RuleFields({
         onChange={(ignoreApiKeyId) => set({ ignoreApiKeyId })}
       />
       <Button variant="ghost" onClick={onRemove}>
-        <Trash2 size={16} aria-hidden /> Quitar regla {index + 1}
+        <Trash2 size={16} aria-hidden /> {t.webhooks.removeRule(index + 1)}
       </Button>
     </fieldset>
   );

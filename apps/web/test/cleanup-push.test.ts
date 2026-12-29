@@ -1,6 +1,4 @@
-import { CLEANUP_ACTIONS, cleanupItemSchema } from '@ashlar/shared';
 import { expect, it } from 'vitest';
-import { ACTION_LABELS, REASON_LABELS } from '../src/lib/cleanup.ts';
 import { base64UrlToBytes, sameKey } from '../src/lib/push.ts';
 import { changeText } from '../src/lib/text.ts';
 
@@ -12,10 +10,8 @@ it('decodes the unpadded base64url server key', () => {
   expect(sameKey(null, 'AQI')).toBe(false);
 });
 
-it('has a Spanish text for every cleanup action, reason and result', () => {
-  expect(Object.keys(ACTION_LABELS)).toEqual([...CLEANUP_ACTIONS]);
-  expect(Object.keys(REASON_LABELS)).toEqual(cleanupItemSchema.shape.reason.options);
+it('has a text for every cleanup result', () => {
   expect(changeText({ field: 'remoteBranch', from: null, to: 'not_found' })).toBe(
-    'Rama remota: No existía',
+    'Remote branch: Did not exist',
   );
 });

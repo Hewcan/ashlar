@@ -7,7 +7,7 @@ test('drags a task from the backlog to the active sprint', async ({ page, board 
   const card = section(/^Backlog/).getByText('Planificar esto');
   await expect(card).toBeVisible();
   const from = (await card.boundingBox())!;
-  const to = (await section(/^Sprint activo/).boundingBox())!;
+  const to = (await section(/^Active sprint/).boundingBox())!;
   const saved = page.waitForResponse((response) => response.url().endsWith('/move'));
   await page.mouse.move(from.x + 10, from.y + 5);
   await page.mouse.down();
@@ -15,7 +15,7 @@ test('drags a task from the backlog to the active sprint', async ({ page, board 
   await page.mouse.up();
   expect((await saved).status()).toBe(200);
   await page.reload();
-  await expect(section(/^Sprint activo/).getByText('Planificar esto')).toBeVisible();
+  await expect(section(/^Active sprint/).getByText('Planificar esto')).toBeVisible();
   await page.goto(`/b/${board}/sprint`);
   await expect(page.getByText('Planificar esto')).toBeVisible();
 });
@@ -37,14 +37,14 @@ test('creates a webhook, sends a test and shows the delivery', async ({ page, bo
   const { allowedHosts } = await (await page.request.get('/api/v1/webhook-config')).json();
   test.skip(allowedHosts.length === 0, 'No allowed hosts in this environment');
   await page.goto(`/b/${board}/webhooks`);
-  await page.getByRole('button', { name: 'Nuevo webhook' }).first().click();
+  await page.getByRole('button', { name: 'New webhook' }).first().click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByLabel('Nombre').fill('Prueba');
+  await dialog.getByLabel('Name').fill('Prueba');
   await dialog.getByLabel('URL').fill(`http://${allowedHosts[0]}/hook`);
   await dialog.locator('button[type=submit]').click();
-  await expect(page.getByText(/solo se muestra/i)).toBeVisible();
-  await page.getByRole('button', { name: 'Cerrar' }).click();
-  await page.getByRole('button', { name: /Enviar prueba/ }).click();
+  await expect(page.getByText(/only shown now/i)).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: /Send test/ }).click();
   // The target is not a real receiver: what matters is that the attempt is recorded.
   await expect
     .poll(

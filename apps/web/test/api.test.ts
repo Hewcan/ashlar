@@ -12,11 +12,11 @@ it('translates API problems', async () => {
   };
   vi.stubGlobal('fetch', async () => Response.json(body, { status: 401 }));
   const error = await api('/auth/login', 'POST', {}).catch((e: unknown) => e);
-  expect(errorMessage(error)).toBe('Usuario o contraseña incorrectos.');
+  expect(errorMessage(error)).toBe('Wrong username or password.');
 });
 
 it('treats an HTML answer from the proxy as a connection problem', async () => {
   vi.stubGlobal('fetch', async () => new Response('<html></html>'));
   const error = await api('/boards').catch((e: unknown) => e);
-  expect(errorMessage(error)).toBe('No hay conexión con el servidor.');
+  expect(errorMessage(error)).toBe('Cannot connect to the server.');
 });

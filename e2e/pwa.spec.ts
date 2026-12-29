@@ -12,13 +12,13 @@ test('proposes a branch for cleanup and records the result', async ({ page, boar
   });
   await page.goto(`/b/${board}/ramas`);
   await expect(page.getByText('feat/terminada')).toBeVisible();
-  await page.getByRole('button', { name: /Registrar resultado/ }).click();
+  await page.getByRole('button', { name: /Record result/ }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(/local/i).selectOption('deleted');
-  await dialog.getByLabel(/remota/i).selectOption('deleted');
+  await dialog.getByLabel(/remote/i).selectOption('deleted');
   await dialog.locator('button[type=submit]').click();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: /Registrar resultado/ })).toBeHidden();
+  await expect(page.getByRole('button', { name: /Record result/ })).toBeHidden();
   await expect(page.getByText('feat/terminada')).toBeVisible();
 });
 
@@ -36,9 +36,9 @@ test('shows an offline page and never caches the API', async ({ page, context })
     const lists = await Promise.all(names.map(async (n) => (await caches.open(n)).keys()));
     return lists.flat().map((request) => new URL(request.url).pathname);
   });
-  expect(cached.sort()).toEqual(['/favicon.svg', '/offline.html']);
+  expect(cached.sort()).toEqual(['/favicon.svg', '/offline.html', '/offline.js']);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Sin conexión' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'You are offline' })).toBeVisible();
   await context.setOffline(false);
 });

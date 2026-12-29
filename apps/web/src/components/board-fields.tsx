@@ -1,5 +1,6 @@
 import type { Board } from '@ashlar/shared';
 import { useQuery } from '@tanstack/react-query';
+import { t } from '../lib/i18n.ts';
 import { agentsQuery } from '../lib/queries.ts';
 import { Field, Input, Select, Textarea } from './ui.tsx';
 
@@ -8,14 +9,14 @@ export function BoardFields({ board }: { board?: Board }) {
   const agents = useQuery(agentsQuery);
   return (
     <>
-      <Field label="Agente">
+      <Field label={t.common.agent}>
         {/* Remounted when the list arrives so the current agent gets selected. */}
         <Select
           name="agent"
           key={agents.data ? 'ready' : 'loading'}
           defaultValue={board?.agent?.slug}
         >
-          <option value="">Ninguno</option>
+          <option value="">{t.common.none}</option>
           {agents.data?.map((agent) => (
             <option key={agent.id} value={agent.slug}>
               {agent.name}
@@ -23,13 +24,13 @@ export function BoardFields({ board }: { board?: Board }) {
           ))}
         </Select>
       </Field>
-      <Field label="Ruta del repositorio" hint="Ruta en la VM de agentes">
+      <Field label={t.boards.repoPath} hint={t.boards.repoPathHint}>
         <Input name="repoPath" maxLength={500} defaultValue={board?.repoPath ?? ''} />
       </Field>
-      <Field label="URL remota">
+      <Field label={t.boards.remoteUrl}>
         <Input name="remoteUrl" maxLength={500} defaultValue={board?.remoteUrl ?? ''} />
       </Field>
-      <Field label="Rama por defecto">
+      <Field label={t.boards.defaultBranch}>
         <Input
           name="defaultBranch"
           required
@@ -37,13 +38,13 @@ export function BoardFields({ board }: { board?: Board }) {
           defaultValue={board?.defaultBranch ?? 'main'}
         />
       </Field>
-      <Field label="Plantilla de rama" hint="Admite {key}, {slug}, {board} y {number}">
+      <Field label={t.boards.branchTemplate} hint={t.boards.branchTemplateHint}>
         <Input
           name="branchTemplate"
           required
           maxLength={200}
           pattern=".*\{(key|number)\}.*"
-          title="Incluye {key} o {number}"
+          title={t.boards.branchTemplateError}
           defaultValue={board?.branchTemplate ?? 'task/{key}-{slug}'}
         />
       </Field>
@@ -53,7 +54,7 @@ export function BoardFields({ board }: { board?: Board }) {
 
 export function DescriptionField({ board }: { board?: Board }) {
   return (
-    <Field label="Descripción">
+    <Field label={t.common.description}>
       <Textarea name="description" rows={3} maxLength={2000} defaultValue={board?.description} />
     </Field>
   );

@@ -21,7 +21,7 @@ You plan the work. Agents such as Claude Code claim tasks over MCP or REST, comm
 
 Ashlar never runs git or touches your repositories: it only stores metadata such as the branch name and the pull request URL.
 
-> The interface and the detailed guides are in Spanish.
+> The interface is in English, Spanish, French, Italian, Portuguese and German. The detailed guides are in Spanish.
 
 ## Features
 

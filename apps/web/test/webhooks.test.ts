@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { setLanguage } from '../src/lib/i18n.ts';
 import { cleanRule, describeRule } from '../src/lib/webhooks.ts';
 import type { RuleDraft, RuleNames } from '../src/lib/webhooks.ts';
 
@@ -20,7 +21,8 @@ const names: RuleNames = {
   apiKeys: new Map([['k1', 'n8n']]),
 };
 
-it('describes a rule in Spanish', () => {
+it('describes a rule in Spanish', async () => {
+  await setLanguage('es');
   expect(describeRule(rule, names)).toBe(
     'Cuando una tarea pase de En curso a Por revisar con etiqueta web y responsable Yo, salvo cambios de la API key n8n',
   );

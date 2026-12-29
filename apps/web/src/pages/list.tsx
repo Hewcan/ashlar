@@ -13,20 +13,21 @@ import { ListFilters } from '../components/list/filters.tsx';
 import { TaskCards, TaskTable } from '../components/list/results.tsx';
 import { Button, ErrorText, Select } from '../components/ui.tsx';
 import { api, errorMessage } from '../lib/api.ts';
+import { t } from '../lib/i18n.ts';
 import { parseListSearch, toTaskQuery } from '../lib/list.ts';
 import type { ListSearch, ListSort } from '../lib/list.ts';
 import { useMediaQuery } from '../lib/media.ts';
 import { agentsQuery, boardQuery, keys, POLL_MS, sprintsQuery } from '../lib/queries.ts';
 
-const SORT_LABELS: Record<ListSort, string> = {
-  rank: 'Orden manual',
-  key: 'Clave',
-  title: 'Título',
-  priority: 'Prioridad',
-  status: 'Estado',
-  createdAt: 'Creación',
-  updatedAt: 'Actualización',
-};
+const sortLabels = (): Record<ListSort, string> => ({
+  rank: t.list.manualOrder,
+  key: t.common.key,
+  title: t.common.title,
+  priority: t.common.priority,
+  status: t.common.status,
+  createdAt: t.list.created,
+  updatedAt: t.common.updated,
+});
 
 export function ListPage() {
   const { key } = useParams({ from: '/shell/b/$key/lista' });
@@ -98,7 +99,9 @@ function ListView({ boardKey }: { boardKey: string }) {
 
   return (
     <main className="space-y-3 p-3 sm:p-4">
-      <h1 className="text-xl font-medium break-words">Lista de {board.data?.name ?? boardKey}</h1>
+      <h1 className="text-xl font-medium break-words">
+        {t.list.titleOf(board.data?.name ?? boardKey)}
+      </h1>
       {board.data && (
         <ListFilters
           search={filters}
@@ -112,13 +115,13 @@ function ListView({ boardKey }: { boardKey: string }) {
       {!wide && (
         <div className="flex gap-2">
           <Select
-            aria-label="Ordenar por"
+            aria-label={t.list.sortBy}
             value={filters.sort ?? 'rank'}
             onChange={(event) => change({ sort: event.target.value as ListSort })}
           >
             {TASK_SORTS.map((sort) => (
               <option key={sort} value={sort}>
-                {SORT_LABELS[sort]}
+                {sortLabels()[sort]}
               </option>
             ))}
           </Select>
@@ -128,13 +131,13 @@ function ListView({ boardKey }: { boardKey: string }) {
               sortBy(order ? rest : { ...rest, order: 'desc' });
             }}
           >
-            {filters.order ? 'Descendente' : 'Ascendente'}
+            {filters.order ? t.list.descending : t.list.ascending}
           </Button>
         </div>
       )}
       <ErrorText>{error && errorMessage(error)}</ErrorText>
       <output className="block text-muted">
-        {total === undefined ? 'Cargando…' : `${total} ${total === 1 ? 'tarea' : 'tareas'}`}
+        {total === undefined ? t.common.loading : t.common.tasks(total)}
       </output>
       {items.length > 0 &&
         (wide ? (
@@ -144,7 +147,7 @@ function ListView({ boardKey }: { boardKey: string }) {
         ))}
       {tasks.hasNextPage && (
         <Button disabled={tasks.isFetchingNextPage} onClick={() => void tasks.fetchNextPage()}>
-          Cargar más
+          {t.list.loadMore}
         </Button>
       )}
     </main>

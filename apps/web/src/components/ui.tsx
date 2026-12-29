@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode } from 'react';
+import { t } from '../lib/i18n.ts';
 
 const VARIANTS = {
   primary: 'bg-accent text-on-accent border-transparent hover:brightness-95 font-medium',
@@ -112,7 +113,7 @@ export function Dialog({
       <div className="space-y-4 p-4 sm:p-6">
         <div className="flex items-start gap-2">
           <h2 className="mr-auto min-w-0 text-lg font-medium">{title}</h2>
-          <Button variant="ghost" aria-label="Cerrar" onClick={onClose}>
+          <Button variant="ghost" aria-label={t.common.close} onClick={onClose}>
             <X size={18} />
           </Button>
         </div>
@@ -141,7 +142,7 @@ export function ConfirmDialog({
     <Dialog title={title} onClose={onClose} className="w-full max-w-md">
       {children}
       <div className="flex justify-end gap-2">
-        <Button onClick={onClose}>Cancelar</Button>
+        <Button onClick={onClose}>{t.common.cancel}</Button>
         <Button variant="danger" disabled={disabled} onClick={onConfirm}>
           {confirmLabel}
         </Button>

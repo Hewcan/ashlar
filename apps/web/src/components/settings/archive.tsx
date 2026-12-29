@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { keys, useApiMutation } from '../../lib/queries.ts';
 import { Button, ConfirmDialog, ErrorText, Field, Input } from '../ui.tsx';
 
@@ -18,7 +19,9 @@ export function ArchiveSettings({ board }: { board: Board }) {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-medium">{board.archived ? 'Tablero archivado' : 'Archivo'}</h2>
+      <h2 className="text-lg font-medium">
+        {board.archived ? t.boards.archivedBoard : t.boards.archive}
+      </h2>
       <div className="flex flex-wrap gap-2">
         <Button
           disabled={archive.isPending}
@@ -26,19 +29,19 @@ export function ArchiveSettings({ board }: { board: Board }) {
             archive.mutate({ path, method: 'PATCH', body: { archived: !board.archived } })
           }
         >
-          {board.archived ? 'Desarchivar' : 'Archivar tablero'}
+          {board.archived ? t.boards.unarchive : t.boards.archiveBoard}
         </Button>
         {board.archived && (
           <Button variant="danger" onClick={() => setConfirming(true)}>
-            Borrar tablero
+            {t.boards.deleteBoard}
           </Button>
         )}
       </div>
       <ErrorText>{error && errorMessage(error)}</ErrorText>
       {confirming && (
         <ConfirmDialog
-          title={`Borrar ${board.name}`}
-          confirmLabel="Borrar definitivamente"
+          title={t.common.deleteItem(board.name)}
+          confirmLabel={t.boards.deleteForever}
           disabled={typed !== board.key || remove.isPending}
           onClose={() => {
             setConfirming(false);
@@ -58,8 +61,8 @@ export function ArchiveSettings({ board }: { board: Board }) {
             );
           }}
         >
-          <p>Se borrarán todas sus tareas. No se puede deshacer.</p>
-          <Field label={`Escribe ${board.key} para confirmar`}>
+          <p>{t.boards.deleteWarning}</p>
+          <Field label={t.boards.typeToConfirm(board.key)}>
             <Input value={typed} onChange={(event) => setTyped(event.target.value)} />
           </Field>
         </ConfirmDialog>

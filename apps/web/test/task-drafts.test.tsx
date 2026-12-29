@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { TaskDialog } from '../src/components/task/task-dialog.tsx';
 import { clearDrafts } from '../src/lib/drafts.ts';
+import { setLanguage } from '../src/lib/i18n.ts';
 import { makeTask, statuses } from './fixtures.ts';
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => () => {} }));
@@ -18,6 +19,8 @@ const comment = {
 const board = { key: 'WEB', name: 'Web', statuses, labels: [], sprintsEnabled: false };
 let respondToPost: ((response: Response) => void) | undefined;
 let description: string;
+
+beforeAll(() => setLanguage('es'));
 
 beforeEach(() => {
   respondToPost = undefined;

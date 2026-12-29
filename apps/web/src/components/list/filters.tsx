@@ -1,8 +1,8 @@
 import { PRIORITIES } from '@ashlar/shared';
 import type { Agent, Board, Sprint } from '@ashlar/shared';
 import { useEffect, useRef, useState } from 'react';
+import { t } from '../../lib/i18n.ts';
 import type { ListSearch } from '../../lib/list.ts';
-import { PRIORITY_LABELS } from '../../lib/text.ts';
 import { Input, Select } from '../ui.tsx';
 
 const DEBOUNCE_MS = 300;
@@ -32,8 +32,8 @@ function SearchText({ value, onChange }: { value: string; onChange: (value: stri
   return (
     <Input
       type="search"
-      aria-label="Filtrar por texto"
-      placeholder="Buscar…"
+      aria-label={t.board.filterByText}
+      placeholder={t.list.search}
       maxLength={200}
       className="sm:!w-56"
       value={text}
@@ -59,25 +59,25 @@ export function ListFilters({
   onChange: (change: ListSearch) => void;
 }) {
   const filters: [keyof ListSearch, string, (readonly [string, string])[]][] = [
-    ['status', 'Todos los estados', board.statuses.map((status) => [status.id, status.name])],
-    ['priority', 'Todas las prioridades', PRIORITIES.map((item) => [item, PRIORITY_LABELS[item]])],
-    ['label', 'Todas las etiquetas', board.labels.map((label) => [label.name, label.name])],
+    ['status', t.list.allStatuses, board.statuses.map((status) => [status.id, status.name])],
+    ['priority', t.list.allPriorities, PRIORITIES.map((item) => [item, t.priorities[item]])],
+    ['label', t.board.allLabels, board.labels.map((label) => [label.name, label.name])],
     [
       'assignee',
-      'Cualquier responsable',
+      t.board.anyAssignee,
       [
-        ['none', 'Sin responsable'],
-        ['user', 'Yo'],
+        ['none', t.common.unassigned],
+        ['user', t.common.me],
         ...agents.map((agent) => [agent.slug, agent.name] as const),
       ],
     ],
     [
       'sprint',
-      'Cualquier sprint',
+      t.list.anySprint,
       [
-        ['active', 'Sprint activo'],
-        ['next', 'Próximo sprint'],
-        ['none', 'Sin sprint'],
+        ['active', t.common.activeSprint],
+        ['next', t.common.nextSprint],
+        ['none', t.list.noSprint],
         ...sprints
           .filter((sprint) => sprint.status === 'closed')
           .map((sprint) => [sprint.id, sprint.name] as const),
@@ -89,7 +89,7 @@ export function ListFilters({
   const selects = filters.map(([name, any, options]) => (
     <Select
       key={name}
-      aria-label={`Filtrar: ${any}`}
+      aria-label={t.list.filterBy(any)}
       className={collapsed ? '' : '!w-auto max-w-full'}
       value={search[name] ?? ''}
       onChange={(event) => onChange({ [name]: event.target.value })}
@@ -109,7 +109,8 @@ export function ListFilters({
       {collapsed ? (
         <details className="w-full">
           <summary className="flex min-h-9 cursor-pointer items-center rounded-lg border border-border bg-surface px-3">
-            Filtros{active > 0 && ` (${active})`}
+            {t.list.filters}
+            {active > 0 && ` (${active})`}
           </summary>
           <div className="mt-2 space-y-2">{selects}</div>
         </details>

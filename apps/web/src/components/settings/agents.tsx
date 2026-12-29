@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
+import { t } from '../../lib/i18n.ts';
 import { agentsQuery, useApiMutation } from '../../lib/queries.ts';
 import { Button, ErrorText, Input } from '../ui.tsx';
 
@@ -17,7 +18,7 @@ export function Agents() {
 
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-medium">Agentes</h2>
+      <h2 className="text-lg font-medium">{t.common.agents}</h2>
       <ul className="flex flex-wrap gap-2">
         {agents.data?.map((agent) => (
           <li key={agent.id} className="rounded-lg border border-border bg-surface px-3 py-1.5">
@@ -30,8 +31,8 @@ export function Agents() {
           name="name"
           required
           maxLength={80}
-          placeholder="Nombre"
-          aria-label="Nombre del agente"
+          placeholder={t.common.name}
+          aria-label={t.agentSettings.name}
           className="sm:!w-48"
         />
         <Input
@@ -39,13 +40,13 @@ export function Agents() {
           required
           pattern="[a-z0-9][a-z0-9\-]*"
           maxLength={40}
-          placeholder="identificador"
-          title="Minúsculas, números y guiones"
-          aria-label="Identificador del agente"
+          placeholder={t.agentSettings.slugPlaceholder}
+          title={t.agentSettings.slugHint}
+          aria-label={t.agentSettings.slug}
           className="sm:!w-48"
         />
         <Button type="submit" disabled={create.isPending}>
-          Añadir agente
+          {t.agentSettings.add}
         </Button>
       </form>
       <ErrorText>{create.error && errorMessage(create.error)}</ErrorText>

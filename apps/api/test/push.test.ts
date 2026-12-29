@@ -70,7 +70,7 @@ it('notifies when a webhook runs out of retries', async () => {
     await db.execute(sql`update webhook_deliveries set next_attempt_at = now()`);
     await deliverDue(db, config);
   }
-  expect(await flush()).toMatchObject([{ title: 'Webhook fallido: Roto', url: '/b/WEB/webhooks' }]);
+  expect(await flush()).toMatchObject([{ title: 'Webhook failed: Roto', url: '/b/WEB/webhooks' }]);
 });
 
 it('respects the switches', async () => {
@@ -79,4 +79,12 @@ it('respects the switches', async () => {
   expect(await db.select().from(notifications)).toEqual([]);
   await admin.post('/notifications/test');
   expect(await flush()).toHaveLength(1);
+});
+
+it('writes the notifications in the chosen language', async () => {
+  await admin.put('/auth/language', { language: 'es' });
+  await admin.post('/notifications/test');
+  expect(await flush()).toMatchObject([
+    { body: 'Las notificaciones funcionan en este dispositivo.' },
+  ]);
 });

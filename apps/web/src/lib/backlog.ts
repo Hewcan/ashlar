@@ -1,4 +1,5 @@
 import type { Sprint, Status, TaskMove, TaskSummary } from '@ashlar/shared';
+import { t } from './i18n.ts';
 import { columnOf, positionIn } from './order.ts';
 import type { Columns } from './order.ts';
 import { patchForSprint, patchForStatus } from './sprints.ts';
@@ -12,19 +13,18 @@ export interface Section {
   dates?: Sprint;
 }
 
-const BACKLOG: Section = { id: 'backlog', title: 'Backlog', sprint: null };
-
 export function sectionsFor(enabled: boolean, sprints: readonly Sprint[]): Section[] {
-  if (!enabled) return [{ id: 'open', title: 'Resto de tareas abiertas', sprint: null }, BACKLOG];
+  const backlog: Section = { id: 'backlog', title: t.common.backlog, sprint: null };
+  if (!enabled) return [{ id: 'open', title: t.backlog.otherOpen, sprint: null }, backlog];
   const section = (status: Sprint['status'], fallback: string, title: string): Section => {
     const found = sprints.find((sprint) => sprint.status === status);
     const sprint = found ?? { id: fallback, name: '', status };
     return { id: sprint.id, title, sprint, ...(found ? { dates: found } : {}) };
   };
   return [
-    section('active', 'active', 'Sprint activo'),
-    section('planned', 'next', 'Próximo sprint'),
-    BACKLOG,
+    section('active', 'active', t.common.activeSprint),
+    section('planned', 'next', t.common.nextSprint),
+    backlog,
   ];
 }
 

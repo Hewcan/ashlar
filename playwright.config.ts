@@ -15,6 +15,18 @@ export default defineConfig({
   },
   projects: [
     { name: 'setup', testMatch: 'auth.setup.ts' },
-    { name: 'e2e', dependencies: ['setup'], use: { storageState: 'test-results/session.json' } },
+    {
+      name: 'e2e',
+      testIgnore: 'language.spec.ts',
+      dependencies: ['setup'],
+      use: { storageState: 'test-results/session.json' },
+    },
+    // Changes the language of the instance, which the other specs read in English.
+    {
+      name: 'language',
+      testMatch: 'language.spec.ts',
+      dependencies: ['e2e'],
+      use: { storageState: 'test-results/session.json' },
+    },
   ],
 });

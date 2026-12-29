@@ -1,110 +1,61 @@
-import type {
-  Activity,
-  Actor,
-  CleanupOutcome,
-  MergeStatus,
-  Priority,
-  StatusCategory,
-} from '@ashlar/shared';
+import type { Activity, Actor, CleanupOutcome, MergeStatus, Priority } from '@ashlar/shared';
+import { language, t } from './i18n.ts';
 
-export const PRIORITY_LABELS: Record<Priority, string> = {
-  low: 'Baja',
-  medium: 'Media',
-  high: 'Alta',
-  urgent: 'Urgente',
-};
+export const actorText = ({ type, name }: Actor) => `${name} (${t.actors[type]})`;
 
-export const CATEGORY_LABELS: Record<StatusCategory, string> = {
-  backlog: 'Backlog',
-  blocked: 'Bloqueado',
-  todo: 'Pendiente',
-  in_progress: 'En curso',
-  review: 'Revisión',
-  done: 'Finalizado',
-};
+export const formatDate = (iso: string) =>
+  new Date(iso).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' });
 
-export const MERGE_LABELS: Record<MergeStatus, string> = {
-  unknown: 'Sin comprobar',
-  merged: 'Fusionada',
-  unmerged: 'Sin fusionar',
-};
-
-const ACTOR_LABELS: Record<Actor['type'], string> = {
-  user: 'Usuario',
-  agent: 'Agente',
-  api_key: 'API key',
-  system: 'Sistema',
-};
-
-export const actorText = ({ type, name }: Actor) => `${name} (${ACTOR_LABELS[type]})`;
-
-const dateFormat = new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' });
-export const formatDate = (iso: string) => dateFormat.format(new Date(iso));
-
-const shortDate = new Intl.DateTimeFormat('es-ES', { day: 'numeric', month: 'short' });
 /** Day and month, plus the year when it is not the current one. */
 export function formatShortDate(iso: string): string {
   const date = new Date(iso);
-  const year = date.getFullYear();
-  return year === new Date().getFullYear()
-    ? shortDate.format(date)
-    : `${shortDate.format(date)} ${year}`;
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return date.toLocaleDateString(language, { day: 'numeric', month: 'short', year });
 }
 
-const ACTION_LABELS: Record<Activity['action'], string> = {
-  created: 'creó la tarea',
-  updated: 'editó la tarea',
-  moved: 'movió la tarea',
-  commented: 'comentó',
-  claimed: 'reclamó la tarea',
-  released: 'liberó la tarea',
-  branch_cleaned: 'limpió la rama',
-};
-
-export const actionText = (action: Activity['action']) => ACTION_LABELS[action];
-
-export const OUTCOME_LABELS: Record<CleanupOutcome, string> = {
-  deleted: 'Borrada',
-  not_found: 'No existía',
-  skipped: 'Omitida',
-  failed: 'Ha fallado',
-};
+/** Name of an ISO weekday: 1 is Monday. */
+export function weekdayName(day: number): string {
+  // January 1st, 2024 was a Monday.
+  const date = new Date(Date.UTC(2024, 0, day));
+  const name = date.toLocaleDateString(language, { weekday: 'long', timeZone: 'UTC' });
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
 
 /** Fields of `branch_cleaned`: they report a result, so there is no previous value. */
 const CLEANUP_FIELDS = ['localBranch', 'remoteBranch', 'cleanupReason'];
 
-const FIELD_LABELS: Record<string, string> = {
-  localBranch: 'Rama local',
-  remoteBranch: 'Rama remota',
-  cleanupReason: 'Motivo',
-  title: 'Título',
-  description: 'Descripción',
-  status: 'Estado',
-  priority: 'Prioridad',
-  labels: 'Etiquetas',
-  assignee: 'Responsable',
-  estimate: 'Estimación',
-  branch: 'Rama',
-  prUrl: 'URL del PR',
-  mergeStatus: 'Fusión',
-  sprint: 'Sprint',
-};
+const fieldLabels = (): Record<string, string> => ({
+  localBranch: t.common.localBranch,
+  remoteBranch: t.common.remoteBranch,
+  cleanupReason: t.task.reason,
+  title: t.common.title,
+  description: t.common.description,
+  status: t.common.status,
+  priority: t.common.priority,
+  labels: t.common.labels,
+  assignee: t.common.assignee,
+  estimate: t.common.estimate,
+  branch: t.common.branch,
+  prUrl: t.task.prUrl,
+  mergeStatus: t.task.merge,
+  sprint: t.common.sprint,
+});
 
 function valueText(field: string, value: unknown): string {
-  if (field === 'sprint' && value === null) return 'Backlog';
-  if (value === null || value === undefined || value === '') return 'vacío';
-  if (Array.isArray(value)) return value.length ? value.join(', ') : 'vacío';
-  if (field === 'priority') return PRIORITY_LABELS[value as Priority] ?? String(value);
-  if (field === 'mergeStatus') return MERGE_LABELS[value as MergeStatus] ?? String(value);
+  if (field === 'sprint' && value === null) return t.common.backlog;
+  if (value === null || value === undefined || value === '') return t.common.empty;
+  if (Array.isArray(value)) return value.length ? value.join(', ') : t.common.empty;
+  if (field === 'priority') return t.priorities[value as Priority] ?? String(value);
+  if (field === 'mergeStatus') return t.mergeStatuses[value as MergeStatus] ?? String(value);
   if (field === 'localBranch' || field === 'remoteBranch') {
-    return OUTCOME_LABELS[value as CleanupOutcome] ?? String(value);
+    return t.branches.outcomes[value as CleanupOutcome] ?? String(value);
   }
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
 export function changeText({ field, from, to }: Activity['changes'][number]): string {
-  const label = FIELD_LABELS[field] ?? field;
-  if (field === 'description') return `${label}: modificada`;
+  const label = fieldLabels()[field] ?? field;
+  if (field === 'description') return `${label}: ${t.task.modified}`;
   if (CLEANUP_FIELDS.includes(field)) return `${label}: ${valueText(field, to)}`;
   return `${label}: ${valueText(field, from)} → ${valueText(field, to)}`;
 }

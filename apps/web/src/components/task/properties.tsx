@@ -4,8 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ExternalLink, X } from 'lucide-react';
 import { useState } from 'react';
 import type { ComponentProps, FormEvent } from 'react';
+import { t } from '../../lib/i18n.ts';
 import { agentsQuery, sprintsQuery } from '../../lib/queries.ts';
-import { actorText, formatDate, MERGE_LABELS, PRIORITY_LABELS } from '../../lib/text.ts';
+import { actorText, formatDate } from '../../lib/text.ts';
 import { Button, Field, Input, Select } from '../ui.tsx';
 import type { UpdateTask } from './use-task.ts';
 
@@ -49,7 +50,7 @@ function Labels({ task, board, update }: { task: Task; board: Board; update: Upd
 
   return (
     <div className="space-y-1.5">
-      <span className="block font-medium">Etiquetas</span>
+      <span className="block font-medium">{t.common.labels}</span>
       <ul className="flex flex-wrap gap-1">
         {task.labels.map((label) => (
           <li
@@ -60,7 +61,7 @@ function Labels({ task, board, update }: { task: Task; board: Board; update: Upd
             {label.name}
             <button
               type="button"
-              aria-label={`Quitar etiqueta ${label.name}`}
+              aria-label={t.task.removeLabel(label.name)}
               className="grid size-9 place-items-center"
               onClick={() => update.mutate({ labels: names.filter((name) => name !== label.name) })}
             >
@@ -74,8 +75,8 @@ function Labels({ task, board, update }: { task: Task; board: Board; update: Upd
           name="label"
           list="task-labels"
           maxLength={40}
-          placeholder="Añadir y pulsar Intro"
-          aria-label="Añadir etiqueta"
+          placeholder={t.task.addLabelHint}
+          aria-label={t.task.addLabel}
         />
         <datalist id="task-labels">
           {board.labels
@@ -102,7 +103,7 @@ function Branch({ task, update }: { task: Task; update: UpdateTask }) {
 
   return (
     <div className="space-y-1.5">
-      <Field label="Rama">
+      <Field label={t.common.branch}>
         <CommitInput
           value={task.branch ?? ''}
           maxLength={250}
@@ -111,9 +112,9 @@ function Branch({ task, update }: { task: Task; update: UpdateTask }) {
       </Field>
       <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 text-xs break-all text-muted">{task.suggestedBranch}</code>
-        <Button variant="ghost" aria-label="Copiar rama sugerida" onClick={() => void copy()}>
+        <Button variant="ghost" aria-label={t.task.copySuggestedBranch} onClick={() => void copy()}>
           {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-          <span aria-live="polite">{copied ? 'Copiada' : 'Copiar'}</span>
+          <span aria-live="polite">{copied ? t.common.copied : t.common.copy}</span>
         </Button>
       </div>
     </div>
@@ -134,15 +135,15 @@ export function Properties({
   const active = sprints.data?.find((sprint) => sprint.status === 'active');
   const next = sprints.data?.find((sprint) => sprint.status === 'planned');
   const dates = [
-    ['Creada', task.createdAt],
-    ['Actualizada', task.updatedAt],
-    ['Empezada', task.startedAt],
-    ['Terminada', task.doneAt],
+    [t.task.created, task.createdAt],
+    [t.common.updated, task.updatedAt],
+    [t.task.started, task.startedAt],
+    [t.task.finished, task.doneAt],
   ] as const;
 
   return (
     <div className="space-y-4">
-      <Field label="Estado">
+      <Field label={t.common.status}>
         <Select
           value={task.status.id}
           onChange={(event) => update.mutate({ status: event.target.value })}
@@ -155,14 +156,20 @@ export function Properties({
         </Select>
       </Field>
       {board.sprintsEnabled && (
-        <Field label="Sprint">
+        <Field label={t.common.sprint}>
           <Select
             value={task.sprint?.id ?? ''}
             onChange={(event) => update.mutate({ sprint: event.target.value || null })}
           >
-            <option value="">Backlog</option>
-            <option value={active?.id ?? 'active'}>Activo{active && `: ${active.name}`}</option>
-            <option value={next?.id ?? 'next'}>Próximo{next && `: ${next.name}`}</option>
+            <option value="">{t.common.backlog}</option>
+            <option value={active?.id ?? 'active'}>
+              {t.task.active}
+              {active && `: ${active.name}`}
+            </option>
+            <option value={next?.id ?? 'next'}>
+              {t.task.next}
+              {next && `: ${next.name}`}
+            </option>
             {/* A finished task may still belong to a closed sprint. */}
             {task.sprint && ![active?.id, next?.id].includes(task.sprint.id) && (
               <option value={task.sprint.id} disabled>
@@ -172,25 +179,27 @@ export function Properties({
           </Select>
         </Field>
       )}
-      <Field label="Prioridad">
+      <Field label={t.common.priority}>
         <Select
           value={task.priority}
           onChange={(event) => update.mutate({ priority: event.target.value as Priority })}
         >
           {PRIORITIES.map((priority) => (
             <option key={priority} value={priority}>
-              {PRIORITY_LABELS[priority]}
+              {t.priorities[priority]}
             </option>
           ))}
         </Select>
       </Field>
-      <Field label="Responsable">
+      <Field label={t.common.assignee}>
         <Select
           value={task.assignee?.slug ?? ''}
           onChange={(event) => update.mutate({ assignee: event.target.value || null })}
         >
-          <option value="">Sin responsable</option>
-          <option value="user">{task.assignee?.type === 'user' ? task.assignee.name : 'Yo'}</option>
+          <option value="">{t.common.unassigned}</option>
+          <option value="user">
+            {task.assignee?.type === 'user' ? task.assignee.name : t.common.me}
+          </option>
           {agents.data?.map((agent) => (
             <option key={agent.id} value={agent.slug}>
               {agent.name}
@@ -199,7 +208,7 @@ export function Properties({
         </Select>
       </Field>
       <Labels task={task} board={board} update={update} />
-      <Field label="Estimación">
+      <Field label={t.common.estimate}>
         <CommitInput
           type="number"
           min={0}
@@ -211,7 +220,7 @@ export function Properties({
       </Field>
       <Branch task={task} update={update} />
       <div className="space-y-1.5">
-        <Field label="URL del PR">
+        <Field label={t.task.prUrl}>
           <CommitInput
             type="url"
             pattern="https?://.+"
@@ -227,18 +236,18 @@ export function Properties({
             rel="noopener noreferrer"
             className="inline-flex min-h-9 items-center gap-1 text-accent-text underline"
           >
-            Abrir PR <ExternalLink size={14} aria-hidden />
+            {t.task.openPr} <ExternalLink size={14} aria-hidden />
           </a>
         )}
       </div>
-      <Field label="Estado de fusión">
+      <Field label={t.common.mergeStatus}>
         <Select
           value={task.mergeStatus}
           onChange={(event) => update.mutate({ mergeStatus: event.target.value as MergeStatus })}
         >
           {MERGE_STATUSES.map((status) => (
             <option key={status} value={status}>
-              {MERGE_LABELS[status]}
+              {t.mergeStatuses[status]}
             </option>
           ))}
         </Select>
@@ -254,7 +263,7 @@ export function Properties({
             ),
         )}
         <div className="flex justify-between gap-2">
-          <dt>Autor</dt>
+          <dt>{t.task.author}</dt>
           <dd>{actorText(task.createdBy)}</dd>
         </div>
       </dl>
