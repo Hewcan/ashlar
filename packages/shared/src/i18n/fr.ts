@@ -132,6 +132,8 @@ export const fr: Messages = {
     lightMode: 'Passer en mode clair',
     logOut: 'Se déconnecter',
     allBoards: 'Tous les tableaux',
+    search: 'Rechercher',
+    inbox: 'À réviser et bloquées',
     settings: 'Réglages généraux',
   },
   tabs: {
@@ -264,7 +266,12 @@ export const fr: Messages = {
     comments: 'Commentaires',
     history: 'Historique',
     delete: 'Supprimer la tâche',
-    deleteWarning: 'La tâche et ses commentaires seront supprimés. Cette action est irréversible.',
+    deleteWarning:
+      'La tâche et ses commentaires iront dans la corbeille. Vous pourrez la restaurer depuis les paramètres du tableau.',
+    trash: 'Corbeille',
+    trashEmpty: 'La corbeille est vide.',
+    restore: 'Restaurer',
+    restoreItem: (key) => `Restaurer ${key}`,
     changed:
       'Ce texte a changé pendant que vous le modifiiez. Si vous enregistrez, vous remplacerez la version actuelle :',
     saveTitle: 'Enregistrer le titre',
@@ -297,6 +304,8 @@ export const fr: Messages = {
       claimed: 'a pris la tâche',
       released: 'a libéré la tâche',
       branch_cleaned: 'a nettoyé la branche',
+      deleted: 'a supprimé la tâche',
+      restored: 'a restauré la tâche',
     },
     reason: 'Motif',
     merge: 'Fusion',
@@ -497,6 +506,7 @@ export const fr: Messages = {
       'task.created': 'Tâche créée',
       'task.updated': 'Tâche modifiée',
       'task.status_changed': "Changement d'état",
+      'task.deleted': 'Tâche supprimée',
       'comment.added': 'Commentaire ajouté',
       'sprint.started': 'Sprint démarré',
       'sprint.closed': 'Sprint clôturé',
@@ -507,6 +517,7 @@ export const fr: Messages = {
     events: {
       'task.created': 'Quand une tâche est créée',
       'task.updated': 'Quand une tâche est modifiée',
+      'task.deleted': 'Quand une tâche est supprimée',
       'comment.added': 'Quand une tâche est commentée',
       'sprint.started': 'Quand un sprint démarre',
       'sprint.closed': 'Quand un sprint est clôturé',

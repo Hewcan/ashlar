@@ -17,7 +17,8 @@ export function useUpdateTask(key: string) {
       await queryClient.cancelQueries({ queryKey: keys.task(key) });
       queryClient.setQueryData(keys.task(key), task);
       for (const queryKey of [
-        keys.tasks(task.board),
+        // Also the search and the inbox, which mix boards.
+        ['tasks'],
         keys.board(task.board),
         keys.boards,
         keys.sprints(task.board),

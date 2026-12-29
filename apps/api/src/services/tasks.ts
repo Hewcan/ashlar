@@ -17,6 +17,7 @@ import {
   gt,
   ilike,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
@@ -52,19 +53,25 @@ const NEW_LABEL_COLORS = ['#8A8378', '#B07A4A', '#5E7F5A', '#7D5A7B', '#C99A2E',
 
 // --- Reading --------------------------------------------------------------
 
-/** Finds a task by key and checks the caller's permission on its board. */
+const inTrash = (deleted: boolean) => (deleted ? isNotNull : isNull)(tasks.deletedAt);
+
+/**
+ * Finds a task by key and checks the caller's permission on its board. Tasks in the trash only
+ * exist for who asks for them with `deleted`.
+ */
 export async function getTask(
   db: Executor,
   principal: Principal,
   key: string,
   scope: Scope,
+  deleted = false,
 ): Promise<{ task: TaskRow; board: BoardRow }> {
   const [boardKey, number] = key.split('-');
   const [row] = await db
     .select({ task: tasks, board: boards })
     .from(tasks)
     .innerJoin(boards, eq(boards.id, tasks.boardId))
-    .where(and(eq(boards.key, boardKey!), eq(tasks.number, Number(number))));
+    .where(and(eq(boards.key, boardKey!), eq(tasks.number, Number(number)), inTrash(deleted)));
   if (!row) throw notFound('Task');
   requireBoard(principal, row.board.id, scope);
   return row;
@@ -74,10 +81,14 @@ export async function getTask(
  * Same as getTask, but the board and the task stay locked until the transaction ends. Always in
  * that order: a sprint rollover holds the board while it moves its tasks.
  */
-export async function lockTask(tx: Tx, principal: Principal, key: string) {
-  const { task, board: found } = await getTask(tx, principal, key, 'write');
+export async function lockTask(tx: Tx, principal: Principal, key: string, deleted = false) {
+  const { task, board: found } = await getTask(tx, principal, key, 'write', deleted);
   const board = await lockBoard(tx, found.id);
-  const [locked] = await tx.select().from(tasks).where(eq(tasks.id, task.id)).for('update');
+  const [locked] = await tx
+    .select()
+    .from(tasks)
+    .where(and(eq(tasks.id, task.id), inTrash(deleted)))
+    .for('update');
   if (!locked) throw notFound('Task');
   return { task: locked, board };
 }
@@ -112,7 +123,7 @@ export async function listTasks(
   principal: Principal,
   query: z.output<typeof taskQuerySchema>,
 ): Promise<TaskPage> {
-  const filters: (SQL | undefined)[] = [];
+  const filters: (SQL | undefined)[] = [inTrash(query.deleted)];
   if (query.board) {
     filters.push(eq(tasks.boardId, (await getBoard(db, principal, query.board, 'read')).id));
   } else {
@@ -454,10 +465,30 @@ async function rankFor(
   return before ? generateKeyBetween(other, anchor.rank) : generateKeyBetween(anchor.rank, other);
 }
 
+/** Moves the task to the trash, with its comments and history. */
 export async function deleteTask(db: Db, principal: Principal, key: string): Promise<void> {
   await db.transaction(async (tx) => {
     const { task } = await lockTask(tx, principal, key);
-    await tx.delete(tasks).where(eq(tasks.id, task.id));
+    const patch = { deletedAt: new Date() };
+    await applyChange(tx, principal, { task, action: 'deleted', patch, changes: [] });
+    const details = await taskDetails(tx, task.id);
+    await emit(tx, principal, { type: 'task.deleted', boardId: task.boardId, task: details });
+  });
+}
+
+export async function restoreTask(db: Db, principal: Principal, key: string): Promise<Task> {
+  return db.transaction(async (tx) => {
+    const { task } = await lockTask(tx, principal, key, true);
+    const patch = { deletedAt: null };
+    await applyChange(tx, principal, { task, action: 'restored', patch, changes: [] });
+    const details = await taskDetails(tx, task.id);
+    await emit(tx, principal, {
+      type: 'task.updated',
+      boardId: task.boardId,
+      task: details,
+      changes: [{ field: 'deletedAt', from: task.deletedAt, to: null }],
+    });
+    return details;
   });
 }
 

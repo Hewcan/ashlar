@@ -50,6 +50,13 @@
       "when": 1798374558816,
       "tag": "0006_blocked_status",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798538176000,
+      "tag": "0007_task_trash",
+      "breakpoints": true
     }
   ]
 }

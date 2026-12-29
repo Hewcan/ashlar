@@ -131,6 +131,8 @@ export const pt: Messages = {
     lightMode: 'Mudar para o modo claro',
     logOut: 'Sair',
     allBoards: 'Todos os quadros',
+    search: 'Buscar',
+    inbox: 'Para revisar e bloqueadas',
     settings: 'Configurações gerais',
   },
   tabs: {
@@ -263,7 +265,12 @@ export const pt: Messages = {
     comments: 'Comentários',
     history: 'Histórico',
     delete: 'Excluir tarefa',
-    deleteWarning: 'A tarefa e seus comentários serão excluídos. Esta ação não pode ser desfeita.',
+    deleteWarning:
+      'A tarefa e seus comentários irão para a lixeira. Você pode restaurá-la nas configurações do quadro.',
+    trash: 'Lixeira',
+    trashEmpty: 'A lixeira está vazia.',
+    restore: 'Restaurar',
+    restoreItem: (key) => `Restaurar ${key}`,
     changed:
       'Este texto mudou enquanto você o editava. Se salvar, você substituirá a versão atual:',
     saveTitle: 'Salvar título',
@@ -296,6 +303,8 @@ export const pt: Messages = {
       claimed: 'assumiu a tarefa',
       released: 'liberou a tarefa',
       branch_cleaned: 'limpou a branch',
+      deleted: 'excluiu a tarefa',
+      restored: 'restaurou a tarefa',
     },
     reason: 'Motivo',
     merge: 'Merge',
@@ -493,6 +502,7 @@ export const pt: Messages = {
       'task.created': 'Tarefa criada',
       'task.updated': 'Tarefa editada',
       'task.status_changed': 'Mudança de status',
+      'task.deleted': 'Tarefa excluída',
       'comment.added': 'Comentário adicionado',
       'sprint.started': 'Sprint iniciado',
       'sprint.closed': 'Sprint encerrado',
@@ -503,6 +513,7 @@ export const pt: Messages = {
     events: {
       'task.created': 'Quando uma tarefa for criada',
       'task.updated': 'Quando uma tarefa for editada',
+      'task.deleted': 'Quando uma tarefa for excluída',
       'comment.added': 'Quando uma tarefa for comentada',
       'sprint.started': 'Quando um sprint começar',
       'sprint.closed': 'Quando um sprint for encerrado',

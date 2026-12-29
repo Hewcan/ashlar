@@ -90,7 +90,7 @@ export async function lockBoard(tx: Tx, boardId: string): Promise<BoardRow> {
 
 const openTasks = sql<number>`(
   select count(*)::int from ${tasks} t join ${statuses} s on s.id = t.status_id
-  where t.board_id = "boards"."id" and s.category <> 'done'
+  where t.board_id = "boards"."id" and s.category <> 'done' and t.deleted_at is null
 )`;
 
 export const boardStatuses = (db: Executor, boardId: string): Promise<StatusRow[]> =>

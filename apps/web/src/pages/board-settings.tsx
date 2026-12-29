@@ -8,6 +8,7 @@ import { CleanupSettings } from '../components/settings/cleanup.tsx';
 import { LabelSettings } from '../components/settings/labels.tsx';
 import { SprintSettings } from '../components/settings/sprints.tsx';
 import { StatusSettings } from '../components/settings/statuses.tsx';
+import { TrashSettings } from '../components/settings/trash.tsx';
 import { Button, ErrorText, Field, Input, Select } from '../components/ui.tsx';
 import { errorMessage } from '../lib/api.ts';
 import { t } from '../lib/i18n.ts';
@@ -75,6 +76,7 @@ export function BoardSettingsPage() {
           <CleanupSettings board={board.data} />
           <StatusSettings board={board.data} />
           <LabelSettings board={board.data} />
+          <TrashSettings board={board.data} />
           <ArchiveSettings board={board.data} />
         </div>
       )}

@@ -152,6 +152,7 @@ export const taskQuerySchema = z.object({
   assignee: z.string().optional().describe('"user", an agent slug, or "none"'),
   sprint: z.string().optional().describe('"active", "next", "none" or a sprint id'),
   q: z.string().max(200).optional().describe('Text in the key, title or description'),
+  deleted: z.stringbool().default(false).describe('true: only the tasks in the trash'),
   sort: z.enum(TASK_SORTS).default('rank'),
   order: z.enum(['asc', 'desc']).default('asc'),
   limit: z.coerce.number().int().min(1).max(500).default(100),
@@ -186,6 +187,8 @@ export const ACTIVITY_ACTIONS = [
   'claimed',
   'released',
   'branch_cleaned',
+  'deleted',
+  'restored',
 ] as const;
 export const activitySchema = z
   .object({

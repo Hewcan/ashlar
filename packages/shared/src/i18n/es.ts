@@ -130,6 +130,8 @@ export const es: Messages = {
     lightMode: 'Cambiar a modo claro',
     logOut: 'Salir',
     allBoards: 'Todos los tableros',
+    search: 'Buscar',
+    inbox: 'Por revisar y bloqueadas',
     settings: 'Ajustes generales',
   },
   tabs: {
@@ -262,7 +264,12 @@ export const es: Messages = {
     comments: 'Comentarios',
     history: 'Historial',
     delete: 'Borrar tarea',
-    deleteWarning: 'Se borrará la tarea con sus comentarios. No se puede deshacer.',
+    deleteWarning:
+      'La tarea irá a la papelera con sus comentarios. Puedes restaurarla desde los ajustes del tablero.',
+    trash: 'Papelera',
+    trashEmpty: 'La papelera está vacía.',
+    restore: 'Restaurar',
+    restoreItem: (key) => `Restaurar ${key}`,
     changed:
       'Este texto ha cambiado mientras lo editabas. Si guardas, sustituirás la versión actual:',
     saveTitle: 'Guardar título',
@@ -295,6 +302,8 @@ export const es: Messages = {
       claimed: 'reclamó la tarea',
       released: 'liberó la tarea',
       branch_cleaned: 'limpió la rama',
+      deleted: 'borró la tarea',
+      restored: 'restauró la tarea',
     },
     reason: 'Motivo',
     merge: 'Fusión',
@@ -492,6 +501,7 @@ export const es: Messages = {
       'task.created': 'Tarea creada',
       'task.updated': 'Tarea editada',
       'task.status_changed': 'Cambio de estado',
+      'task.deleted': 'Tarea borrada',
       'comment.added': 'Comentario añadido',
       'sprint.started': 'Sprint iniciado',
       'sprint.closed': 'Sprint cerrado',
@@ -502,6 +512,7 @@ export const es: Messages = {
     events: {
       'task.created': 'Cuando se cree una tarea',
       'task.updated': 'Cuando se edite una tarea',
+      'task.deleted': 'Cuando se borre una tarea',
       'comment.added': 'Cuando se comente una tarea',
       'sprint.started': 'Cuando empiece un sprint',
       'sprint.closed': 'Cuando se cierre un sprint',
