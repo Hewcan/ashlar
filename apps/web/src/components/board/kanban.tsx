@@ -1,5 +1,5 @@
 import type { Sprint, Status, TaskSummary } from '@ashlar/shared';
-import { DndContext, DragOverlay } from '@dnd-kit/core';
+import { DndContext, DragOverlay, TraversalOrder } from '@dnd-kit/core';
 import { useNavigate } from '@tanstack/react-router';
 import type { ComponentProps } from 'react';
 import { columnOf, groupByStatus, positionIn, sendTo } from '../../lib/order.ts';
@@ -57,9 +57,12 @@ export function Kanban({
   const dragged = draggedKey ? byKey.get(draggedKey) : undefined;
 
   return (
-    <DndContext {...contextProps}>
+    // The column scrolls before the board: the pointer may be close to the edges of both.
+    <DndContext {...contextProps} autoScroll={{ order: TraversalOrder.ReversedTreeOrder }}>
       {/* Snapping fights the auto-scroll while dragging. */}
-      <div className={`flex items-start gap-3 overflow-x-auto pb-4 ${draggedKey ? '' : 'snap-x'}`}>
+      <div
+        className={`flex min-h-64 flex-1 items-start gap-3 overflow-x-auto pb-4 ${draggedKey ? '' : 'snap-x'}`}
+      >
         {statuses.map((status) => (
           <Column
             key={status.id}

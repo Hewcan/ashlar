@@ -20,6 +20,54 @@ test('drags a card to another column and keeps it after reloading', async ({ pag
   await expect(column('En curso').getByText('Mover esto')).toBeVisible();
 });
 
+for (const viewport of [
+  { width: 1280, height: 720 },
+  { width: 390, height: 664 },
+]) {
+  test(`scrolls each column and not the page at ${viewport.width}px`, async ({ page, board }) => {
+    await page.setViewportSize(viewport);
+    for (let i = 1; i <= 15; i++) {
+      await page.request.post('/api/v1/tasks', {
+        data: { board, title: `Tarea ${i}.`, status: 'Por hacer' },
+      });
+    }
+    await page.goto(`/b/${board}`);
+    const column = page.getByRole('region', { name: 'Por hacer' });
+    const cards = column.getByRole('listitem');
+    await expect(cards).toHaveCount(15);
+    await column.scrollIntoViewIfNeeded();
+    const overflow = () =>
+      page.evaluate(() =>
+        [document.documentElement, document.querySelector('main')!].map(
+          (element) => element.scrollHeight - element.clientHeight,
+        ),
+      );
+    expect(await overflow()).toEqual([0, 0]);
+    const heading = column.getByRole('heading');
+    const create = column.getByRole('textbox');
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    await expect(create).toBeInViewport({ ratio: 1 });
+    await expect(cards.last()).not.toBeInViewport();
+
+    // Holding a card at the lower edge scrolls the column down to its last card.
+    const first = cards.first();
+    const title = (await first.getByText(/^Tarea \d+\.$/).textContent())!;
+    const from = (await first.boundingBox())!;
+    const edge = (await create.boundingBox())!;
+    await page.mouse.move(from.x + 60, from.y + 50);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 60, edge.y - 20, { steps: 15 });
+    await expect(cards.last()).toBeInViewport({ ratio: 0.9 });
+    const saved = page.waitForResponse((response) => response.url().endsWith('/move'));
+    await page.mouse.up();
+    expect((await saved).status()).toBe(200);
+    await expect(cards.first()).not.toContainText(title);
+    await expect(heading).toBeInViewport({ ratio: 1 });
+    await expect(create).toBeInViewport({ ratio: 1 });
+    expect(await overflow()).toEqual([0, 0]);
+  });
+}
+
 test('edits a task from its shareable link', async ({ page, board }) => {
   await page.request.post('/api/v1/tasks', { data: { board, title: 'Detalle' } });
   await page.goto(`/b/${board}?task=${board}-1`);

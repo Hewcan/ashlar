@@ -76,7 +76,11 @@ function BoardView({ boardKey }: { boardKey: string }) {
     matches(task, filters) && (!enabled || everything || inCurrentScope(task));
 
   return (
-    <main className="space-y-3 p-3 sm:p-4">
+    // Only scrolls when the screen is too short for the filters and a usable column.
+    <main
+      data-fit-screen
+      className="relative flex h-full flex-col gap-3 overflow-y-auto px-3 pt-3 pb-[env(safe-area-inset-bottom)] sm:px-4 sm:pt-4"
+    >
       <h1 className="text-xl font-medium break-words">{board.data.name}</h1>
       {enabled && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

@@ -23,7 +23,7 @@ export function Column({
   return (
     <section
       aria-label={status.name}
-      className={`flex w-[82vw] max-w-72 shrink-0 snap-start flex-col gap-2 rounded-xl border bg-border/20 p-2 sm:w-56 sm:max-w-96 sm:grow ${isOver ? 'border-accent' : 'border-border'}`}
+      className={`flex max-h-full w-[82vw] max-w-72 shrink-0 snap-start flex-col gap-2 rounded-xl border bg-border/20 p-2 sm:w-56 sm:max-w-96 sm:grow ${isOver ? 'border-accent' : 'border-border'}`}
     >
       <h2 className="flex items-center gap-2 px-1 font-medium">
         <StatusIcon category={status.category} color={status.color} />
@@ -31,9 +31,13 @@ export function Column({
         <span className="ml-auto text-muted">{taskKeys.length}</span>
       </h2>
       <SortableContext items={taskKeys} strategy={verticalListSortingStrategy}>
-        <ul ref={setNodeRef} className="flex min-h-16 flex-1 flex-col gap-2">
-          {children}
-        </ul>
+        {/* Outside the list: dnd-kit only auto-scrolls the ancestors of what is under the pointer.
+            Relative: otherwise the sr-only texts of the hidden cards make the page scroll. */}
+        <div className="relative min-h-16 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:var(--text-muted)_transparent] [scrollbar-width:thin]">
+          <ul ref={setNodeRef} className="flex min-h-16 flex-col gap-2">
+            {children}
+          </ul>
+        </div>
       </SortableContext>
       <QuickCreate
         {...create}
