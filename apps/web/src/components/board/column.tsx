@@ -32,8 +32,9 @@ export function Column({
       </h2>
       <SortableContext items={taskKeys} strategy={verticalListSortingStrategy}>
         {/* Outside the list: dnd-kit only auto-scrolls the ancestors of what is under the pointer.
-            Relative: otherwise the sr-only texts of the hidden cards make the page scroll. */}
-        <div className="relative min-h-16 flex-1 overflow-x-hidden overflow-y-auto [scrollbar-color:var(--text-muted)_transparent] [scrollbar-width:thin]">
+            Relative: otherwise the sr-only texts of the hidden cards make the page scroll.
+            The padding, offset by the margin, leaves room for the focus outlines. */}
+        <div className="relative -m-1 min-h-16 flex-1 overflow-x-hidden overflow-y-auto p-1 [scrollbar-color:var(--text-muted)_transparent] [scrollbar-width:thin]">
           <ul ref={setNodeRef} className="flex min-h-16 flex-col gap-2">
             {children}
           </ul>

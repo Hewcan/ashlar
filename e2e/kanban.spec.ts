@@ -54,9 +54,10 @@ for (const viewport of [
     const title = (await first.getByText(/^Tarea \d+\.$/).textContent())!;
     const from = (await first.boundingBox())!;
     const edge = (await create.boundingBox())!;
-    await page.mouse.move(from.x + 60, from.y + 50);
+    const x = from.x + from.width / 2;
+    await page.mouse.move(x, from.y + from.height / 2);
     await page.mouse.down();
-    await page.mouse.move(from.x + 60, edge.y - 20, { steps: 15 });
+    await page.mouse.move(x, edge.y - 20, { steps: 15 });
     await expect(cards.last()).toBeInViewport({ ratio: 0.9 });
     const saved = page.waitForResponse((response) => response.url().endsWith('/move'));
     await page.mouse.up();
@@ -67,6 +68,40 @@ for (const viewport of [
     expect(await overflow()).toEqual([0, 0]);
   });
 }
+
+test('scrolls sideways between columns that scroll on their own', async ({ page, board }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  for (const status of ['Por hacer', 'En curso']) {
+    for (let i = 1; i <= 10; i++) {
+      await page.request.post('/api/v1/tasks', { data: { board, title: `Tarea ${i}`, status } });
+    }
+  }
+  await page.goto(`/b/${board}`);
+  const todo = page.getByRole('region', { name: 'Por hacer' });
+  const doing = page.getByRole('region', { name: 'En curso' });
+  await expect(doing.getByRole('listitem')).toHaveCount(10);
+
+  const last = page.getByRole('region').last();
+  await expect(last).not.toBeInViewport();
+  await page.getByRole('region').first().hover();
+  await page.mouse.wheel(3000, 0);
+  await expect(last).toBeInViewport({ ratio: 0.9 });
+
+  await todo.getByRole('listitem').first().hover();
+  await page.mouse.wheel(0, 3000);
+  await expect(todo.getByRole('listitem').last()).toBeInViewport({ ratio: 0.9 });
+  await doing.scrollIntoViewIfNeeded();
+  await expect(doing.getByRole('listitem').first()).toBeInViewport({ ratio: 0.9 });
+  await expect(doing.getByRole('listitem').last()).not.toBeInViewport();
+
+  // The other pages still scroll the document.
+  await page.goto(`/b/${board}/backlog`);
+  await expect(page.getByRole('button', { name: 'Tarea 10' }).first()).toBeAttached();
+  const pageOverflow = await page.evaluate(
+    () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+  );
+  expect(pageOverflow).toBeGreaterThan(0);
+});
 
 test('edits a task from its shareable link', async ({ page, board }) => {
   await page.request.post('/api/v1/tasks', { data: { board, title: 'Detalle' } });
