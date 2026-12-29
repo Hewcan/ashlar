@@ -154,6 +154,9 @@ export const branchDiff = (repo: string, branch: string, base: string) =>
   git(
     repo,
     ...[
+      // Names as they are, to match them with those of the contents.
+      '-c',
+      'core.quotePath=false',
       'diff',
       '--no-ext-diff',
       '--no-textconv',

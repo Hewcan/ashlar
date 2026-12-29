@@ -186,6 +186,7 @@ export const testConfig = (changes: Partial<Config> = {}): Config => ({
   fallback: false,
   quotaWaitMs: 3_600_000,
   reviewRounds: 2,
+  reviewMaxParts: 5,
   reviewTimeoutMs: 30_000,
   antigravityBin: 'agy',
   pollMs: 10,

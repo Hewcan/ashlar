@@ -1,11 +1,13 @@
 import type { Comment } from '@ashlar/shared';
 import { describe, expect, it } from 'vitest';
 import {
+  buildClosing,
   buildReview,
   formatVerdict,
   isApproved,
   parseReview,
   reviewCommand,
+  splitReview,
   type Verdict,
 } from '../src/review.ts';
 import { testConfig } from './fixtures.ts';
@@ -53,6 +55,38 @@ describe('message', () => {
     expect(text).toMatch(/<omitidos-\w+>\nbig\.ts\nlogo\.png\n/);
     expect(Buffer.byteLength(text)).toBeLessThan(155_000);
     expect(buildReview({ ...input, diff: 'ñ'.repeat(80_000) })).toBeNull();
+  });
+
+  it('is split by files without losing any of the diff', () => {
+    const names = ['uno.ts', 'año nuevo.ts', 'tres.ts', 'cuatro.ts'];
+    const diffs = names.map(
+      (name, index) =>
+        `diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}${name.includes(' ') ? '\t' : ''}\n` +
+        `@@ -1 +1 @@\n+diff --git a/x b/x\n+${String(index).repeat(60_000)}\n`,
+    );
+    const files = names.map((path) => ({ path, text: `contenido de ${path}` }));
+    const split = splitReview({ ...input, diff: diffs.join(''), files }, 2);
+    if ('reason' in split) throw new Error(split.reason);
+    expect(split.messages).toHaveLength(2);
+    split.messages.forEach((message, part) => {
+      expect(Buffer.byteLength(message)).toBeLessThanOrEqual(150_000);
+      names.forEach((name, index) => {
+        const here = Math.floor(index / 2) === part;
+        expect(message.includes(diffs[index]!)).toBe(here);
+        expect(message.includes(`contenido de ${name}`)).toBe(here);
+        expect(message).toContain(`a/${name} b/${name}`);
+      });
+    });
+  });
+
+  it('always fits when it closes a review by parts', () => {
+    const long = 'ñ'.repeat(100_000);
+    const comments = [{ author: { name: 'Yo' }, body: long }] as Comment[];
+    const diff = 'diff --git a/x b/x\n'.repeat(10_000);
+    const whole = { task: { ...task, description: long }, comments, diff, files: [] };
+    const verdicts = Array.from({ length: 20 }, () => ({ ...approved, summary: long }));
+    const text = buildClosing({ ...whole, answer: long, requests: long }, verdicts);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(150_000);
   });
 });
 

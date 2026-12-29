@@ -74,7 +74,8 @@ Las claves van solo en `~/.config/ashlar-supervisor/<agente>.env`, con permisos 
 | `SUPERVISOR_PLAN_LABEL`             |                                           | Etiqueta de las tareas que solo reciben un plan. Ver [Planes](#planes)               |
 | `SUPERVISOR_REVIEW`                 | `false`                                   | Exige que Antigravity apruebe el trabajo. Ver [Revisión](#revisión-con-antigravity)  |
 | `SUPERVISOR_REVIEW_ROUNDS`          | `2`                                       | Rondas de corrección antes de bloquear la tarea                                      |
-| `SUPERVISOR_REVIEW_TIMEOUT_MINUTES` | `10`                                      | Tiempo máximo de cada revisión                                                       |
+| `SUPERVISOR_REVIEW_MAX_PARTS`       | `5`                                       | Partes en que se divide un cambio grande. Ver [Cambios grandes](#cambios-grandes)    |
+| `SUPERVISOR_REVIEW_TIMEOUT_MINUTES` | `10`                                      | Tiempo máximo de cada revisión o de cada parte                                       |
 | `SUPERVISOR_REVIEW_MODEL`           | El de `agy`                               | Modelo del revisor, según `agy models`                                               |
 | `SUPERVISOR_ANTIGRAVITY_BIN`        | `agy`                                     | Ruta de Antigravity cuando no es el agente principal                                 |
 | `SUPERVISOR_FALLBACK`               | `false`                                   | Antigravity sigue si Claude Code se queda sin cuota. Ver [Relevo](#relevo-sin-cuota) |
@@ -117,7 +118,7 @@ Claude Code solo dispone de `Read`, `Glob` y `Grep`, sin servidores MCP. En Anti
 
 ## Revisión con Antigravity
 
-Con `SUPERVISOR_REVIEW=true`, nada se publica sin que Antigravity lo apruebe:
+Con `SUPERVISOR_REVIEW=true`, nada se publica sin que Antigravity lo apruebe, salvo los [cambios demasiado grandes](#cambios-grandes), que llevan un aviso:
 
 1. El agente implementa la tarea y el supervisor hace commit.
 2. `agy` la revisa en una sesión nueva. Recibe la tarea, los comentarios, el diff completo y los ficheros tocados.
@@ -127,8 +128,7 @@ Con `SUPERVISOR_REVIEW=true`, nada se publica sin que Antigravity lo apruebe:
 Cada veredicto queda como comentario. La tarea pasa a «Bloqueado», con el trabajo en el worktree, si:
 
 - se agotan las rondas de corrección: el comentario incluye los puntos pendientes;
-- la revisión falla o caduca dos veces seguidas: **nunca cuenta como aprobada**;
-- el diff no cabe en una revisión, unos 150 KB con la tarea. Los ficheros completos que no caben se omiten y se avisa al revisor.
+- la revisión falla o caduca dos veces seguidas: **nunca cuenta como aprobada**.
 
 Un «aprobado» que enumera fallos de gravedad alta o media, o algo que falta, cuenta como petición de cambios. Solo se publica el commit aprobado: si la rama cambia después, la tarea se bloquea.
 
@@ -137,6 +137,18 @@ Un «aprobado» que enumera fallos de gravedad alta o media, o algo que falta, c
 Si el servicio se reinicia durante una revisión o una corrección, la repite y sigue por la misma ronda. Si mueves o reasignas la tarea entre rondas, el supervisor la deja como está.
 
 Requiere la sesión de `agy` iniciada con el usuario del servicio: `agy login`. Si el agente principal es Antigravity, no hay revisor independiente: la tarea va a «Por revisar» con el aviso «sin revisión independiente», también en el PR.
+
+### Cambios grandes
+
+En un mensaje al revisor caben unos 150 KB, con la tarea incluida. Los ficheros completos que no caben se omiten y se le avisa, pero el diff nunca se recorta. Si no cabe, se reparte por archivos:
+
+1. Cada parte se revisa en una sesión nueva, con la tarea y la lista de todos los archivos cambiados.
+2. Una última consulta, con el resultado de todas, decide si falta algo de lo que pide la tarea. Una parte sola no puede saberlo.
+3. Se aprueba solo si no hay fallos en ninguna parte y no falta nada. Si no, el agente recibe juntos los problemas de todas.
+
+Cada ronda usa como máximo `SUPERVISOR_REVIEW_MAX_PARTS` consultas más la última. Si una falla, no cuenta ninguna y se repiten todas.
+
+Si el diff de un solo archivo no cabe, o harían falta más partes, el PR se publica **sin revisar**: lo avisan el PR y un comentario en la tarea, que pasa a «Por revisar». Si el PR ya estaba abierto, el aviso se añade como comentario. Con más de 32 MB de diff, la tarea se bloquea.
 
 ## Sin cuota o sin sesión
 

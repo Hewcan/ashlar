@@ -202,6 +202,17 @@ describe('pull requests', () => {
     expect(calls).toHaveLength(1);
   });
 
+  it('adds the warning to the open one, unless its body has it', async () => {
+    const warned = { ...pr, warning: 'Sin revisar' };
+    const url = 'https://github.com/x/y/pull/3';
+    const old = fakeGh(JSON.stringify([{ url, body: 'Aprobado' }]));
+    expect(await openPullRequest('/r', warned, old.exec)).toBe(url);
+    expect(old.calls[1]).toEqual(['pr', 'comment', url, '--body', 'Sin revisar']);
+    const own = fakeGh(JSON.stringify([{ url, body: 'Tarea. Sin revisar' }]));
+    await openPullRequest('/r', warned, own.exec);
+    expect(own.calls).toHaveLength(1);
+  });
+
   it.each([
     ['none', [], false],
     ['open', [{ state: 'OPEN', headRefOid: 'old' }], true],

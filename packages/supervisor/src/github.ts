@@ -5,6 +5,8 @@ export interface PullRequest {
   base: string;
   title: string;
   body: string;
+  /** Added as a comment if the pull request was already open, because its body is not changed. */
+  warning?: string;
 }
 
 /**
@@ -34,11 +36,17 @@ export async function openPullRequest(
 ): Promise<string> {
   const listed = await exec(
     'gh',
-    ['pr', 'list', '--head', pr.branch, '--state', 'open', '--limit', '1', '--json', 'url'],
+    ['pr', 'list', '--head', pr.branch, '--state', 'open', '--limit', '1', '--json', 'url,body'],
     repo,
   );
-  const [open] = JSON.parse(listed || '[]') as { url: string }[];
-  if (open) return open.url;
+  const [open] = JSON.parse(listed || '[]') as { url: string; body: string }[];
+  if (open) {
+    // The body already has it if this is a second attempt to publish.
+    if (pr.warning && !open.body.includes(pr.warning)) {
+      await exec('gh', ['pr', 'comment', open.url, '--body', pr.warning], repo);
+    }
+    return open.url;
+  }
   const output = await exec(
     'gh',
     [

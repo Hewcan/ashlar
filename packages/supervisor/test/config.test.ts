@@ -18,6 +18,7 @@ describe('configuration', () => {
       fallback: false,
       quotaWaitMs: 3_600_000,
       reviewRounds: 2,
+      reviewMaxParts: 5,
       reviewTimeoutMs: 600_000,
       allowedCommands: ['git status', 'git diff', 'git log', 'git add', 'git commit'],
       timeoutMs: 3_600_000,
