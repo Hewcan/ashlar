@@ -1,4 +1,11 @@
-import type { Activity, Actor, CleanupOutcome, MergeStatus, Priority } from '@ashlar/shared';
+import type {
+  Activity,
+  Actor,
+  CleanupOutcome,
+  MergeStatus,
+  Priority,
+  StatusCategory,
+} from '@ashlar/shared';
 import { language, t } from './i18n.ts';
 
 export const actorText = ({ type, name }: Actor) => `${name} (${t.actors[type]})`;
@@ -39,6 +46,7 @@ const fieldLabels = (): Record<string, string> => ({
   prUrl: t.task.prUrl,
   mergeStatus: t.task.merge,
   sprint: t.common.sprint,
+  statusCategory: t.task.statusCategory,
 });
 
 function valueText(field: string, value: unknown): string {
@@ -46,6 +54,7 @@ function valueText(field: string, value: unknown): string {
   if (value === null || value === undefined || value === '') return t.common.empty;
   if (Array.isArray(value)) return value.length ? value.join(', ') : t.common.empty;
   if (field === 'priority') return t.priorities[value as Priority] ?? String(value);
+  if (field === 'statusCategory') return t.categories[value as StatusCategory] ?? String(value);
   if (field === 'mergeStatus') return t.mergeStatuses[value as MergeStatus] ?? String(value);
   if (field === 'localBranch' || field === 'remoteBranch') {
     return t.branches.outcomes[value as CleanupOutcome] ?? String(value);
@@ -55,6 +64,7 @@ function valueText(field: string, value: unknown): string {
 
 export function changeText({ field, from, to }: Activity['changes'][number]): string {
   const label = fieldLabels()[field] ?? field;
+  if (field === 'comment') return to === 'deleted' ? t.task.commentDeleted : t.task.commentEdited;
   if (field === 'description') return `${label}: ${t.task.modified}`;
   if (CLEANUP_FIELDS.includes(field)) return `${label}: ${valueText(field, to)}`;
   return `${label}: ${valueText(field, from)} → ${valueText(field, to)}`;

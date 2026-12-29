@@ -303,6 +303,9 @@ export const de: Messages = {
     reason: 'Grund',
     merge: 'Merge',
     modified: 'geändert',
+    statusCategory: 'Statuskategorie',
+    commentEdited: 'Kommentar bearbeitet',
+    commentDeleted: 'Kommentar gelöscht',
   },
   branches: {
     titleOf: (board) => `Branches von ${board}`,

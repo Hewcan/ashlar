@@ -301,6 +301,9 @@ export const pt: Messages = {
     reason: 'Motivo',
     merge: 'Merge',
     modified: 'modificada',
+    statusCategory: 'Categoria do status',
+    commentEdited: 'Comentário editado',
+    commentDeleted: 'Comentário excluído',
   },
   branches: {
     titleOf: (board) => `Branches de ${board}`,

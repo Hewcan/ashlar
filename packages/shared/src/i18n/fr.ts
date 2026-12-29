@@ -302,6 +302,9 @@ export const fr: Messages = {
     reason: 'Motif',
     merge: 'Fusion',
     modified: 'modifiée',
+    statusCategory: "Catégorie de l'état",
+    commentEdited: 'Commentaire modifié',
+    commentDeleted: 'Commentaire supprimé',
   },
   branches: {
     titleOf: (board) => `Branches de ${board}`,

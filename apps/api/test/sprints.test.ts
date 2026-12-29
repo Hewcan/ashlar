@@ -232,6 +232,59 @@ describe('weekly rollover', () => {
     expect(await b.get(pending)).toMatchObject({ sprint: null, status: { name: 'Backlog' } });
   });
 
+  it('records and announces every change of sprint made by the system', async () => {
+    const b = await setup();
+    const rules = [{ event: 'task.updated' }];
+    await admin.post(`/boards/${b.key}/webhooks`, { name: 'n8n', url: 'http://n8n:5678/x', rules });
+    const [first, second] = await b.list();
+    const task = await b.create({ sprint: 'next' });
+    let version = task.version;
+    const expectChange = async (from: string | null, to: string | null) => {
+      const now = await b.get(task);
+      expect(now).toMatchObject({ version: ++version, updatedAt: task.updatedAt });
+      expect(now.sprint?.name ?? null).toBe(to);
+      const changes = [{ field: 'sprint', from, to }];
+      const [entry] = (await admin.get(`/tasks/${task.key}/activity`)).body;
+      expect(entry).toMatchObject({ action: 'moved', actor: { type: 'system' }, changes });
+      const deliveries = (await admin.get(`/boards/${b.key}/deliveries`)).body;
+      expect(deliveries).toHaveLength(version - task.version);
+      const { payload } = (await admin.get(`/boards/${b.key}/deliveries/${deliveries[0].id}`)).body;
+      expect(payload).toMatchObject({
+        actor: { type: 'system' },
+        task: { key: task.key },
+        changes,
+      });
+    };
+
+    // The week starts again: its sprint is reopened and takes the tasks of the planned one.
+    await db.update(sprints).set({ status: 'closed' }).where(eq(sprints.id, first.id));
+    await rollOverDueSprints(db);
+    await expectChange(second.name, first.name);
+
+    const later = new Date(+new Date(first.endsAt) + 1000);
+    await rollOverDueSprints(db, later);
+    await expectChange(first.name, second.name);
+    await rollOverDueSprints(db, later);
+    expect((await b.get(task)).version).toBe(version);
+  });
+
+  it('records and announces the sprint lost and gained when switching them off and on', async () => {
+    const b = await setup();
+    const rules = [{ event: 'task.updated' }];
+    await admin.post(`/boards/${b.key}/webhooks`, { name: 'n8n', url: 'http://n8n:5678/x', rules });
+    const [first, second] = await b.list();
+    const task = await b.create({ sprint: 'next' });
+    await admin.patch(`/boards/${b.key}`, { sprintsEnabled: false });
+    await admin.patch(`/boards/${b.key}`, { sprintsEnabled: true });
+    expect((await b.get(task)).version).toBe(task.version + 2);
+    const history = (await admin.get(`/tasks/${task.key}/activity`)).body;
+    expect(history.slice(0, 2)).toMatchObject([
+      { changes: [{ field: 'sprint', from: null, to: first.name }] },
+      { changes: [{ field: 'sprint', from: second.name, to: null }] },
+    ]);
+    expect((await admin.get(`/boards/${b.key}/deliveries`)).body).toHaveLength(2);
+  });
+
   it('leaves archived boards alone', async () => {
     const b = await setup();
     await admin.patch(`/boards/${b.key}`, { archived: true });

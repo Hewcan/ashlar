@@ -168,7 +168,7 @@ export async function boardRoutes(app: App, { db }: AppDeps): Promise<void> {
     },
     async (request) => {
       const board = await administer(request, request.params.key);
-      return service.updateStatus(db, board, request.params.id, request.body);
+      return service.updateStatus(db, request.principal!, board, request.params.id, request.body);
     },
   );
   app.post(

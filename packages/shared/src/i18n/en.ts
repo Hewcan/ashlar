@@ -301,6 +301,9 @@ export const en = {
     reason: 'Reason',
     merge: 'Merge',
     modified: 'modified',
+    statusCategory: 'Status category',
+    commentEdited: 'Comment edited',
+    commentDeleted: 'Comment deleted',
   },
   branches: {
     titleOf: (board: string) => `Branches of ${board}`,

@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import type { ACTIVITY_ACTIONS } from '@ashlar/shared';
+import type { ACTIVITY_ACTIONS, Comment } from '@ashlar/shared';
 import type { Tx } from '../db/client.ts';
 import { activity, type Change, tasks } from '../db/schema.ts';
 import type { Principal } from '../lib/access.ts';
@@ -20,14 +20,16 @@ export interface TaskChange {
   changes: Change[];
   /** Present when the status changes. */
   transition?: { from: StatusRow; to: StatusRow };
+  /** Present when a comment is edited or deleted. */
+  comment?: Comment;
 }
 
 /** Single place where existing tasks are modified: bumps the version and records history. */
 export async function applyChange(tx: Tx, principal: Principal, change: TaskChange): Promise<void> {
-  const { task, action, patch, changes, transition } = change;
+  const { task, action, patch, changes, transition, comment } = change;
   await tx
     .update(tasks)
-    .set({ ...patch, version: sql`${tasks.version} + 1`, updatedAt: new Date() })
+    .set({ updatedAt: new Date(), ...patch, version: sql`${tasks.version} + 1` })
     .where(eq(tasks.id, task.id));
   await tx.insert(activity).values({ taskId: task.id, actor: principal.actor, action, changes });
   // Nobody is told about what happens to a task in the trash.
@@ -41,7 +43,7 @@ export async function applyChange(tx: Tx, principal: Principal, change: TaskChan
   }
   const others = changes.filter((item) => item.field !== 'status');
   if (others.length > 0) {
-    await emit(tx, principal, { type: 'task.updated', ...base, changes: others });
+    await emit(tx, principal, { type: 'task.updated', ...base, changes: others, comment });
   }
 }
 
