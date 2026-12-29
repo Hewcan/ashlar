@@ -87,7 +87,7 @@ export async function buildApp(deps: AppDeps, surface: Surface): Promise<App> {
     strictTransportSecurity: false,
   });
   await app.register(rateLimit, {
-    max: 1200,
+    max: config.RATE_LIMIT_MAX,
     timeWindow: '1 minute',
     allowList: (request) => request.url.startsWith('/health/'),
   });

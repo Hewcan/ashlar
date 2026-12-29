@@ -86,6 +86,8 @@ jobs:
           POSTGRES_PASSWORD=$(openssl rand -hex 24)
           ADMIN_PASSWORD=ashlar-dev-password
           PUBLIC_URL=http://127.0.0.1:3000
+          # The whole suite runs from one address in under a minute.
+          RATE_LIMIT_MAX=10000
           END
       - run: bash deploy/deploy.sh
       - run: npx playwright test

@@ -35,7 +35,8 @@ export function Shell() {
 
   const switchTheme = theme === 'dark' ? t.shell.lightMode : t.shell.darkMode;
   return (
-    <div className="flex min-h-dvh flex-col">
+    // Pages marked with data-fit-screen take the height of the screen and scroll inside.
+    <div className="flex min-h-dvh flex-col has-data-fit-screen:h-dvh">
       <header className="flex items-center gap-2 border-b border-border bg-surface px-4 py-2">
         <Button
           variant="ghost"
@@ -60,8 +61,8 @@ export function Shell() {
           <LogOut size={18} /> <span className="hidden sm:inline">{t.shell.logOut}</span>
         </Button>
       </header>
-      <div className="flex flex-1">
-        <aside className="hidden w-56 shrink-0 border-r border-border p-3 md:block">
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-56 shrink-0 overflow-y-auto border-r border-border p-3 md:block">
           <Sidebar onNewBoard={() => setCreating(true)} />
         </aside>
         <div className="min-w-0 flex-1">
