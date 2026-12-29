@@ -5,7 +5,9 @@ import {
   Inbox,
   LayoutGrid,
   List,
+  ListChecks,
   Plus,
+  Search,
   Settings,
   SlidersHorizontal,
   SquareKanban,
@@ -29,6 +31,8 @@ const BOARD_TABS = [
 // Global pages, such as application settings, go here.
 const GLOBAL_LINKS = [
   { to: '/', label: 'allBoards', icon: LayoutGrid },
+  { to: '/buscar', label: 'search', icon: Search },
+  { to: '/pendientes', label: 'inbox', icon: ListChecks },
   { to: '/ajustes', label: 'settings', icon: SlidersHorizontal },
 ] as const;
 

@@ -24,6 +24,7 @@ Ashlar nunca ejecuta git ni toca tus repositorios: solo guarda metadatos, como e
 ## Funciones
 
 - **Kanban, lista y backlog.** Arrastrar y soltar, filtros guardados en la URL, etiquetas, prioridades y estimaciones.
+- **Todos los tableros a la vez.** Búsqueda entre todos los tableros y una vista única con las tareas por revisar y las bloqueadas.
 - **Sprints semanales.** Se abren y se cierran solos. Las tareas sin terminar pasan al siguiente sprint o vuelven al backlog.
 - **Pensado para agentes.** Cada agente tiene su API key con permisos por tablero. Reclamar una tarea evita que dos agentes trabajen en ella a la vez.
 - **Historial completo.** Cada cambio lleva la firma de la persona o el agente que lo hizo.

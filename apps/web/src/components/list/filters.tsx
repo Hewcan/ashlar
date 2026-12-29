@@ -8,7 +8,13 @@ import { Input, Select } from '../ui.tsx';
 const DEBOUNCE_MS = 300;
 
 /** Text box that reports its value once the user pauses. */
-function SearchText({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+export function SearchText({
+  value,
+  onChange,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+}) {
   const [text, setText] = useState(value);
   const sent = useRef(value);
 

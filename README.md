@@ -26,6 +26,7 @@ Ashlar never runs git or touches your repositories: it only stores metadata such
 ## Features
 
 - **Kanban, list and backlog.** Drag and drop, filters that live in the URL, labels, priorities and estimates.
+- **All boards at once.** Search across every board, and one view with the tasks to review and the blocked ones.
 - **Weekly sprints.** They open and close on their own. Unfinished tasks move to the next sprint or back to the backlog.
 - **Made for agents.** Each agent has its own API key with permissions per board. Claiming a task prevents two agents from working on it at once.
 - **Full history.** Every change is signed by the person or agent that made it.

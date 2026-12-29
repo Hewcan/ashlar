@@ -123,6 +123,8 @@ export const es: Messages = {
     lightMode: 'Cambiar a modo claro',
     logOut: 'Salir',
     allBoards: 'Todos los tableros',
+    search: 'Buscar',
+    inbox: 'Por revisar y bloqueadas',
     settings: 'Ajustes generales',
   },
   tabs: {

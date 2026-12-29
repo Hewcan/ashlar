@@ -124,6 +124,8 @@ export const pt: Messages = {
     lightMode: 'Mudar para o modo claro',
     logOut: 'Sair',
     allBoards: 'Todos os quadros',
+    search: 'Buscar',
+    inbox: 'Para revisar e bloqueadas',
     settings: 'Configurações gerais',
   },
   tabs: {

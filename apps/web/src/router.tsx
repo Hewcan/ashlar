@@ -115,11 +115,29 @@ const settings = createRoute({
   component: lazyRouteComponent(() => import('./pages/settings.tsx'), 'SettingsPage'),
 });
 
+const search = createRoute({
+  getParentRoute: () => shell,
+  path: '/buscar',
+  component: lazyRouteComponent(() => import('./pages/search.tsx'), 'SearchPage'),
+  validateSearch: (raw: Record<string, unknown>): { q?: string } => {
+    const { q } = parseListSearch(raw);
+    return q ? { q } : {};
+  },
+});
+
+const inbox = createRoute({
+  getParentRoute: () => shell,
+  path: '/pendientes',
+  component: lazyRouteComponent(() => import('./pages/inbox.tsx'), 'InboxPage'),
+});
+
 export const router = createRouter({
   routeTree: root.addChildren([
     login,
     shell.addChildren([
       home,
+      search,
+      inbox,
       settings,
       board,
       list,

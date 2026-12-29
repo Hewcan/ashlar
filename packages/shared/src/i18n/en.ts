@@ -123,6 +123,8 @@ export const en = {
     lightMode: 'Switch to light mode',
     logOut: 'Log out',
     allBoards: 'All boards',
+    search: 'Search',
+    inbox: 'To review and blocked',
     settings: 'General settings',
   },
   tabs: {
