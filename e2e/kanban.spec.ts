@@ -51,9 +51,11 @@ test('keeps board filters in the URL and applies them to new tasks', async ({ pa
 
   await page.getByRole('searchbox').fill('roja');
   await expect(page.getByRole('button', { name: 'Heredada' })).toBeHidden();
+  // Hiding a task that was already created is not worth a notice.
+  await expect(page.getByText(/the filters hide it/)).toBeHidden();
   await title.fill('Escondida');
   await title.press('Enter');
-  await expect(page.getByText(/the filters hide it/)).toBeVisible();
+  await expect(page.getByText(`${board}-4 has been created, but the filters`)).toBeVisible();
 });
 
 test('moves a task with the keyboard only after confirming', async ({ page, board }) => {
@@ -70,7 +72,9 @@ test('moves a task with the keyboard only after confirming', async ({ page, boar
   const option = page.getByRole('dialog', { name }).getByRole('button', { name: 'En curso' });
   await option.focus();
   expect(moves).toBe(0);
+  const saved = page.waitForResponse((response) => response.url().endsWith('/move'));
   await page.keyboard.press('Enter');
+  expect((await saved).status()).toBe(200);
   await expect(
     page.getByRole('region', { name: 'En curso' }).getByText('Mover esto'),
   ).toBeVisible();

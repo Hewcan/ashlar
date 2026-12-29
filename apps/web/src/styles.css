@@ -87,6 +87,11 @@
   .select:disabled {
     opacity: 0.5;
   }
+  /* Explicit: some browsers give the list the background of the select, which may be transparent. */
+  .select option {
+    background: var(--surface);
+    color: var(--text);
+  }
   /* Browsers that allow it also show the list of options with the palette. */
   @supports (appearance: base-select) {
     .select,
@@ -116,6 +121,9 @@
       border-radius: 0.375rem;
       padding: 0.25rem 0.5rem;
       white-space: normal;
+      @media (pointer: coarse) {
+        min-height: 2.75rem;
+      }
     }
     .select option:is(:hover, :focus-visible):not(:disabled) {
       background: color-mix(in srgb, var(--border) 60%, transparent);

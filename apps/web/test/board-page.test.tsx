@@ -20,6 +20,7 @@ beforeEach(() => {
   sent = [];
   sessionStatus = 200;
   // jsdom does not implement modal dialogs or scrolling.
+  Element.prototype.scrollIntoView = () => {};
   HTMLDialogElement.prototype.showModal = function () {
     this.open = true;
   };
@@ -88,8 +89,35 @@ it('keeps the filters in the URL and new tasks inherit them', async () => {
   expect(sent[0]!.body).toMatchObject({ labels: ['Error'], assignee: 'user', status: 's-todo' });
 });
 
-it('does not create again a label that only exists in the URL', async () => {
-  await open('/b/WEB?label=Borrada');
+it('only warns about a task that was hidden when it was created', async () => {
+  await open('/b/WEB');
+  const select = await screen.findByLabelText('Filtrar por etiqueta');
+  const title = screen.getByLabelText<HTMLInputElement>(/en Por hacer/, { selector: 'input' });
+  const create = async () => {
+    fireEvent.change(title, { target: { value: 'Nueva' } });
+    fireEvent.submit(title.form!);
+    await waitFor(() => expect(title.value).toBe(''));
+  };
+  const filter = async (value: string) => {
+    fireEvent.change(select, { target: { value } });
+    const shown = value ? null : 'Tarea WEB-2';
+    await waitFor(() => expect(screen.queryByText('Tarea WEB-2')?.textContent ?? null).toBe(shown));
+  };
+  const notice = () => screen.queryByText(/los filtros la ocultan/);
+
+  await create();
+  await filter('Diseño');
+  expect(notice()).toBeNull();
+  await create();
+  expect(notice()).toBeTruthy();
+  await filter('');
+  expect(notice()).toBeNull();
+  await filter('Diseño');
+  expect(notice()).toBeNull();
+});
+
+it('does not inherit a label or an agent that only exist in the URL', async () => {
+  await open('/b/WEB?label=Borrada&assignee=borrado');
   const select = await screen.findByLabelText<HTMLSelectElement>('Filtrar por etiqueta');
   expect(select.value).toBe('Borrada');
   const title = screen.getByLabelText<HTMLInputElement>(/en Por hacer/, { selector: 'input' });
@@ -97,6 +125,7 @@ it('does not create again a label that only exists in the URL', async () => {
   fireEvent.submit(title.form!);
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]!.body).not.toHaveProperty('labels');
+  expect(sent[0]!.body).not.toHaveProperty('assignee');
 });
 
 it('moves a task only after choosing where in a named dialog', async () => {
@@ -114,21 +143,31 @@ it('moves a task only after choosing where in a named dialog', async () => {
 
 it('adds a label with the keyboard', async () => {
   await open('/b/WEB?task=WEB-1');
-  const input = await screen.findByLabelText('Añadir etiqueta', {}, { timeout: 5000 });
-  const option = () => screen.queryByRole('button', { name: 'Error' });
+  const input = await screen.findByRole<HTMLInputElement>(
+    'combobox',
+    { name: 'Añadir etiqueta' },
+    { timeout: 5000 },
+  );
+  // Passing through with Tab does not open the list.
   act(() => input.focus());
-  expect(option()).toBeTruthy();
+  expect(input.getAttribute('aria-expanded')).toBe('false');
+
+  fireEvent.keyDown(input, { key: 'ArrowDown' });
+  const option = screen.getByRole('option', { name: 'Error', selected: true });
+  expect(option.tabIndex).toBe(-1);
+  expect(input.getAttribute('aria-activedescendant')).toBe(option.id);
+  // Pressing the scrollbar must not take the focus, which would close the list.
+  expect(fireEvent.mouseDown(screen.getByRole('listbox'))).toBe(false);
 
   // Escape closes the list and nothing else.
   expect(fireEvent.keyDown(input, { key: 'Escape' })).toBe(false);
-  expect(option()).toBeNull();
+  expect(screen.queryByRole('listbox')).toBeNull();
   expect(fireEvent.keyDown(input, { key: 'Escape' })).toBe(true);
 
   fireEvent.change(input, { target: { value: 'err' } });
-  act(() => option()!.focus());
-  fireEvent.click(option()!);
-  expect(option()).toBeNull();
-  expect(document.activeElement).toBe(input);
+  fireEvent.keyDown(input, { key: 'ArrowUp' });
+  fireEvent.submit(input.form!);
+  expect(screen.queryByRole('listbox')).toBeNull();
   await waitFor(() => expect(sent).toHaveLength(1));
   expect(sent[0]!.body).toMatchObject({ labels: ['Diseño', 'Error'] });
 });

@@ -2,8 +2,8 @@ import { MERGE_STATUSES, PRIORITIES } from '@ashlar/shared';
 import type { Board, MergeStatus, Priority, Task } from '@ashlar/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Copy, ExternalLink, X } from 'lucide-react';
-import { useRef, useState } from 'react';
-import type { ComponentProps, FocusEvent, KeyboardEvent } from 'react';
+import { useId, useState } from 'react';
+import type { ComponentProps, KeyboardEvent } from 'react';
 import { t } from '../../lib/i18n.ts';
 import { fold } from '../../lib/order.ts';
 import { agentsQuery, sprintsQuery } from '../../lib/queries.ts';
@@ -35,15 +35,24 @@ function CommitInput({
   );
 }
 
+// The ARIA combobox pattern: <datalist> cannot be styled and some mobile browsers ignore it.
+/* oxlint-disable jsx-a11y/prefer-tag-over-role */
 function Labels({ task, board, update }: { task: Task; board: Board; update: UpdateTask }) {
   const names = task.labels.map((label) => label.name);
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
-  const input = useRef<HTMLInputElement>(null);
+  const [active, setActive] = useState(-1);
+  const listId = useId();
   const options = board.labels.filter(
     (label) => !names.includes(label.name) && fold(label.name).includes(fold(text.trim())),
   );
   const expanded = open && options.length > 0;
+  const chosen = expanded ? options[active] : undefined;
+
+  function close() {
+    setOpen(false);
+    setActive(-1);
+  }
 
   function add(value: string) {
     const name = value.trim();
@@ -52,21 +61,21 @@ function Labels({ task, board, update }: { task: Task; board: Board; update: Upd
       update.mutate({ labels: [...names, name] });
     }
     setText('');
-    // The chosen button disappears. Focusing the text box opens the list, so close it after.
-    input.current?.focus();
-    setOpen(false);
-  }
-
-  function onBlur(event: FocusEvent<HTMLInputElement | HTMLButtonElement>) {
-    if (!event.currentTarget.form?.contains(event.relatedTarget)) setOpen(false);
+    close();
   }
 
   function onKeyDown(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || !expanded) return;
-    // Closes the list, not the dialog around it.
-    event.preventDefault();
-    input.current?.focus();
-    setOpen(false);
+    if (event.key === 'Escape' && expanded) {
+      // Closes the list, not the dialog around it.
+      event.preventDefault();
+      close();
+    } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length > 0) {
+      event.preventDefault();
+      const last = options.length - 1;
+      setOpen(true);
+      if (event.key === 'ArrowDown') setActive(active >= last ? 0 : active + 1);
+      else setActive(active <= 0 ? last : active - 1);
+    }
   }
 
   return (
@@ -95,11 +104,15 @@ function Labels({ task, board, update }: { task: Task; board: Board; update: Upd
         className="relative"
         onSubmit={(event) => {
           event.preventDefault();
-          add(text);
+          add(chosen?.name ?? text);
         }}
       >
         <Input
-          ref={input}
+          role="combobox"
+          aria-expanded={expanded}
+          aria-controls={expanded ? listId : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={chosen && `${listId}-${chosen.id}`}
           autoComplete="off"
           maxLength={40}
           placeholder={t.task.addLabelHint}
@@ -108,42 +121,49 @@ function Labels({ task, board, update }: { task: Task; board: Board; update: Upd
           onChange={(event) => {
             setText(event.target.value);
             setOpen(true);
+            setActive(-1);
           }}
-          onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
-          onBlur={onBlur}
+          onBlur={close}
           onKeyDown={onKeyDown}
         />
         {expanded && (
-          <ul
+          <div
+            id={listId}
+            role="listbox"
+            tabIndex={-1}
             aria-label={t.common.labels}
+            // The text box keeps the focus, also while using the scrollbar.
+            onMouseDown={(event) => event.preventDefault()}
             className="absolute inset-x-0 z-10 mt-1 max-h-60 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
           >
             {options.map((label) => (
-              <li key={label.id}>
-                <button
-                  type="button"
-                  // Safari does not focus buttons: the blur would close the list before the click.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onBlur={onBlur}
-                  onKeyDown={onKeyDown}
-                  onClick={() => add(label.name)}
-                  className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-border/60 focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
-                >
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ background: label.color }}
-                  />
-                  <span className="min-w-0 break-words">{label.name}</span>
-                </button>
-              </li>
+              <button
+                key={label.id}
+                id={`${listId}-${label.id}`}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={label === chosen}
+                ref={label === chosen ? (item) => item?.scrollIntoView({ block: 'nearest' }) : null}
+                onClick={() => add(label.name)}
+                className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left hover:bg-border/60 aria-selected:bg-border/60 pointer-coarse:min-h-11"
+              >
+                <span
+                  className="size-2 shrink-0 rounded-full"
+                  style={{ background: label.color }}
+                />
+                <span className="min-w-0 break-words">{label.name}</span>
+              </button>
             ))}
-          </ul>
+          </div>
         )}
       </form>
     </div>
   );
 }
+
+/* oxlint-enable jsx-a11y/prefer-tag-over-role */
 
 function Branch({ task, update }: { task: Task; update: UpdateTask }) {
   const [copied, setCopied] = useState(false);

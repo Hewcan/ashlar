@@ -1,5 +1,6 @@
 import type { Task, TaskCreate, TaskSummary } from '@ashlar/shared';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { errorMessage } from '../../lib/api.ts';
 import { t } from '../../lib/i18n.ts';
@@ -20,15 +21,24 @@ export function QuickCreate({
   visible?: (task: TaskSummary) => boolean;
 }) {
   const create = useApiMutation<Task>([keys.tasks(board), keys.boards, keys.sprints(board)]);
+  // Only a task that was hidden when created: filtering later must not bring the notice back.
+  const [hidden, setHidden] = useState<Task>();
+  if (hidden && visible?.(hidden) !== false) setHidden(undefined);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const title = String(new FormData(form).get('title')).trim();
     if (!title || create.isPending) return;
+    setHidden(undefined);
     create.mutate(
       { path: '/tasks', method: 'POST', body: { board, title, ...values } },
-      { onSuccess: () => form.reset() },
+      {
+        onSuccess: (task) => {
+          form.reset();
+          if (visible?.(task) === false) setHidden(task);
+        },
+      },
     );
   }
 
@@ -46,7 +56,7 @@ export function QuickCreate({
         </Button>
       </div>
       <output className="block text-xs text-muted">
-        {create.data && visible?.(create.data) === false && t.board.createdHidden(create.data.key)}
+        {hidden && t.board.createdHidden(hidden.key)}
       </output>
       <ErrorText>{create.error && errorMessage(create.error)}</ErrorText>
     </form>

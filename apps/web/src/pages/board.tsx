@@ -12,7 +12,7 @@ import { t } from '../lib/i18n.ts';
 import { parseBoardSearch } from '../lib/list.ts';
 import type { BoardSearch } from '../lib/list.ts';
 import { matches } from '../lib/order.ts';
-import { boardQuery, sprintsQuery } from '../lib/queries.ts';
+import { agentsQuery, boardQuery, sprintsQuery } from '../lib/queries.ts';
 import { formatRange, inCurrentScope } from '../lib/sprints.ts';
 
 const toggle = 'aria-pressed:border-accent aria-pressed:font-medium';
@@ -40,6 +40,7 @@ function BoardView({ boardKey }: { boardKey: string }) {
   );
   const setText = useCallback((q: string) => set({ q }), [set]);
   const board = useQuery(boardQuery(boardKey));
+  const agents = useQuery(agentsQuery);
   const { tasks, move, onDragChange } = useBoardTasks(boardKey);
   const enabled = board.data?.sprintsEnabled ?? false;
   const sprints = useQuery({ ...sprintsQuery(boardKey), enabled, refetchInterval: 60_000 });
@@ -58,15 +59,16 @@ function BoardView({ boardKey }: { boardKey: string }) {
     );
   }
 
-  const assignees = new Map(
-    tasks.data.flatMap((task) =>
+  const assignees = new Map([
+    ['user', t.common.me],
+    ...(agents.data ?? []).map((agent) => [agent.slug, agent.name] as const),
+    ...tasks.data.flatMap((task) =>
       task.assignee ? [[task.assignee.slug, task.assignee.name] as const] : [],
     ),
-  );
-  // The URL may name someone without tasks or a deleted label: the active filter must be seen.
-  if (assignee && assignee !== 'none' && !assignees.has(assignee)) {
-    assignees.set(assignee, assignee === 'user' ? t.common.me : assignee);
-  }
+  ]);
+  // The URL may name a deleted agent or label: the active filter must be seen, but not inherited.
+  const assigneeExists = !!assignee && assignees.has(assignee);
+  if (assignee && assignee !== 'none' && !assigneeExists) assignees.set(assignee, assignee);
   const labels = board.data.labels.map((item) => item.name);
   const labelExists = !!label && labels.includes(label);
   if (label && !labelExists) labels.push(label);
@@ -141,7 +143,7 @@ function BoardView({ boardKey }: { boardKey: string }) {
           values: {
             // The API creates unknown labels, which would bring back a deleted one.
             ...(labelExists && { labels: [label] }),
-            ...(assignee && assignee !== 'none' && { assignee }),
+            ...(assigneeExists && { assignee }),
           },
         }}
         move={move}
