@@ -27,8 +27,10 @@ describe('configuration', () => {
   });
 
   it('accepts project commands', () => {
-    const { allowedCommands } = load({ SUPERVISOR_ALLOWED_COMMANDS: 'npm test, npm run lint' });
-    expect(allowedCommands).toEqual(['npm test', 'npm run lint']);
+    const { allowedCommands } = load({
+      SUPERVISOR_ALLOWED_COMMANDS: 'npm test, npm run e2e:local',
+    });
+    expect(allowedCommands).toEqual(['npm test', 'npm run e2e:local']);
   });
 
   it.each([
