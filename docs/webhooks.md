@@ -17,6 +17,12 @@ Los webhooks se configuran en cada tablero, pestaña **Webhooks**. Solo se puede
 
 Crear una tarea directamente en un estado genera `task.created`, no `task.status_changed`. Restaurarla de la papelera genera `task.updated` con el campo `deletedAt`.
 
+También generan `task.updated`, una vez por tarea:
+
+- Cambiar la categoría de un estado: campo `statusCategory`, en cada tarea que está en él.
+- Cambiar de sprint por el traspaso semanal o por los ajustes del tablero: campo `sprint`, con el actor `system`.
+- Editar o borrar un comentario: campo `comment`, con `to` igual a `edited` o `deleted`, y el comentario en `comment` (con `body` vacío si se ha borrado).
+
 Ejemplo:
 
 ```json

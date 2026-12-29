@@ -540,9 +540,9 @@ export async function addComment(
   });
 }
 
-async function ownComment(db: Db, principal: Principal, key: string, id: string) {
-  const { task } = await getTask(db, principal, key, 'write');
-  const [row] = await db
+async function ownComment(tx: Tx, principal: Principal, key: string, id: string) {
+  const { task } = await lockTask(tx, principal, key);
+  const [row] = await tx
     .select()
     .from(comments)
     .where(and(eq(comments.id, id), eq(comments.taskId, task.id)));
@@ -550,7 +550,7 @@ async function ownComment(db: Db, principal: Principal, key: string, id: string)
   const { actor } = principal;
   const isAuthor = row.author.type === actor.type && row.author.name === actor.name;
   if (actor.type !== 'user' && !isAuthor) throw forbidden('Only the author can change a comment');
-  return row;
+  return { task, row };
 }
 
 export async function editComment(
@@ -560,10 +560,21 @@ export async function editComment(
   id: string,
   body: string,
 ): Promise<Comment> {
-  const row = await ownComment(db, principal, key, id);
-  const updatedAt = new Date();
-  await db.update(comments).set({ body, updatedAt }).where(eq(comments.id, row.id));
-  return toComment({ ...row, body, updatedAt });
+  return db.transaction(async (tx) => {
+    const { task, row } = await ownComment(tx, principal, key, id);
+    if (body === row.body) return toComment(row);
+    const updatedAt = new Date();
+    await tx.update(comments).set({ body, updatedAt }).where(eq(comments.id, row.id));
+    const comment = toComment({ ...row, body, updatedAt });
+    await applyChange(tx, principal, {
+      task,
+      action: 'updated',
+      patch: {},
+      changes: [{ field: 'comment', to: 'edited' }],
+      comment,
+    });
+    return comment;
+  });
 }
 
 export async function deleteComment(
@@ -572,8 +583,18 @@ export async function deleteComment(
   key: string,
   id: string,
 ): Promise<void> {
-  const row = await ownComment(db, principal, key, id);
-  await db.delete(comments).where(eq(comments.id, row.id));
+  await db.transaction(async (tx) => {
+    const { task, row } = await ownComment(tx, principal, key, id);
+    await tx.delete(comments).where(eq(comments.id, row.id));
+    await applyChange(tx, principal, {
+      task,
+      action: 'updated',
+      patch: {},
+      changes: [{ field: 'comment', to: 'deleted' }],
+      // Once deleted, the text must not survive in the history nor in the webhook deliveries.
+      comment: toComment({ ...row, body: '' }),
+    });
+  });
 }
 
 export async function listActivity(db: Db, principal: Principal, key: string): Promise<Activity[]> {

@@ -1,7 +1,20 @@
 import type { Sprint, SprintSummary } from '@ashlar/shared';
-import { and, asc, desc, eq, inArray, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notInArray,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import type { Db, Executor, Tx } from '../db/client.ts';
-import { activity, agents, boards, sprints, statuses, tasks } from '../db/schema.ts';
+import { agents, boards, sprints, statuses, tasks } from '../db/schema.ts';
 import type { Principal } from '../lib/access.ts';
 import { notFound } from '../lib/errors.ts';
 import { sprintWindow } from '../lib/sprint-window.ts';
@@ -99,6 +112,24 @@ async function close(tx: Tx, active: SprintRow, now: Date): Promise<SprintRow> {
   return closed!;
 }
 
+/** Moves the matching tasks to a sprint, or out of any. Each one keeps a trace in its history. */
+async function changeSprint(tx: Tx, where: SQL | undefined, to: SprintRow | null): Promise<void> {
+  const rows = await tx
+    .select({ task: tasks, from: sprints.name })
+    .from(tasks)
+    .leftJoin(sprints, eq(sprints.id, tasks.sprintId))
+    .where(where);
+  for (const { task, from } of rows) {
+    await applyChange(tx, SYSTEM, {
+      task,
+      action: 'moved',
+      // `updatedAt` stays as it was: nobody has worked on these tasks.
+      patch: { sprintId: to?.id ?? null, updatedAt: task.updatedAt },
+      changes: [{ field: 'sprint', from, to: to?.name ?? null }],
+    });
+  }
+}
+
 /** Backlog tasks are left out: `adoptTasks` takes them out of any sprint. */
 const unfinishedInClosed = (tx: Tx, boardId: string) =>
   tx
@@ -123,16 +154,7 @@ async function carryOver(tx: Tx, board: BoardRow, next: SprintRow) {
   if (unfinished.length === 0) return;
   if (board.sprintCarryover === 'next_sprint') {
     const ids = unfinished.map(({ task }) => task.id);
-    // `updatedAt` stays as it was: nobody has worked on these tasks.
-    await tx.update(tasks).set({ sprintId: next.id }).where(inArray(tasks.id, ids));
-    await tx.insert(activity).values(
-      unfinished.map(({ task, sprint }) => ({
-        taskId: task.id,
-        actor: SYSTEM.actor,
-        action: 'moved' as const,
-        changes: [{ field: 'sprint', from: sprint, to: next.name }],
-      })),
-    );
+    await changeSprint(tx, inArray(tasks.id, ids), next);
     return;
   }
   const backlog = (await boardStatuses(tx, board.id)).find((s) => s.category === 'backlog')!;
@@ -160,7 +182,7 @@ async function start(tx: Tx, board: BoardRow, planned: SprintRow | undefined, no
   // Sprints were switched off and on again within the same week: reopen that one.
   if (previous && previous.id !== planned?.id) {
     if (planned) {
-      await tx.update(tasks).set({ sprintId: previous.id }).where(eq(tasks.sprintId, planned.id));
+      await changeSprint(tx, eq(tasks.sprintId, planned.id), { ...previous, ...values });
       await tx.delete(sprints).where(eq(sprints.id, planned.id));
     }
     const [row] = await tx
@@ -202,19 +224,16 @@ async function adoptTasks(tx: Tx, board: BoardRow, active: SprintRow): Promise<v
         .from(statuses)
         .where(and(eq(statuses.boardId, board.id), condition)),
     );
-  await tx
-    .update(tasks)
-    .set({ sprintId: active.id })
-    .where(
-      and(
-        isNull(tasks.sprintId),
-        inCategories(sql`${statuses.category} not in ('backlog', 'done')`),
-      ),
-    );
-  await tx
-    .update(tasks)
-    .set({ sprintId: null })
-    .where(inCategories(sql`${statuses.category} = 'backlog'`));
+  await changeSprint(
+    tx,
+    and(isNull(tasks.sprintId), inCategories(sql`${statuses.category} not in ('backlog', 'done')`)),
+    active,
+  );
+  await changeSprint(
+    tx,
+    and(isNotNull(tasks.sprintId), inCategories(sql`${statuses.category} = 'backlog'`)),
+    null,
+  );
 }
 
 /**
@@ -229,7 +248,10 @@ export async function syncSprints(tx: Tx, boardId: string, now = new Date()): Pr
   if (!board.sprintsEnabled) {
     if (active) await close(tx, active, now);
     // Removing the planned sprint leaves its tasks without sprint, in their current status.
-    if (planned) await tx.delete(sprints).where(eq(sprints.id, planned.id));
+    if (planned) {
+      await changeSprint(tx, eq(tasks.sprintId, planned.id), null);
+      await tx.delete(sprints).where(eq(sprints.id, planned.id));
+    }
     return;
   }
   if (board.archivedAt) return;

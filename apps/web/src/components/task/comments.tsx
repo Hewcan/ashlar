@@ -67,7 +67,13 @@ function CommentForm({
 
 export function Comments({ taskKey, board }: { taskKey: string; board: string }) {
   const comments = useQuery({ ...commentsQuery(taskKey), refetchInterval: POLL_MS });
-  const write = useApiMutation([keys.comments(taskKey), keys.activity(taskKey), keys.tasks(board)]);
+  const write = useApiMutation([
+    // Editing or deleting a comment changes the version of the task.
+    keys.task(taskKey),
+    keys.comments(taskKey),
+    keys.activity(taskKey),
+    keys.tasks(board),
+  ]);
   const [editing, setEditing] = useKeptState<string>(`editing:${taskKey}`);
   const [deleting, setDeleting] = useState<Comment | null>(null);
   const path = `/tasks/${taskKey}/comments`;

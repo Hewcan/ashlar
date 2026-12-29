@@ -15,3 +15,11 @@ it('has a text for every cleanup result', () => {
     'Remote branch: Did not exist',
   );
 });
+
+it('describes comment and status category changes in the history', () => {
+  expect(changeText({ field: 'comment', from: null, to: 'edited' })).toBe('Comment edited');
+  expect(changeText({ field: 'comment', from: null, to: 'deleted' })).toBe('Comment deleted');
+  expect(changeText({ field: 'statusCategory', from: 'review', to: 'done' })).toMatch(
+    /^Status category: .+ → .+$/,
+  );
+});

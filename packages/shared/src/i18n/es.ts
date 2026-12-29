@@ -308,6 +308,9 @@ export const es: Messages = {
     reason: 'Motivo',
     merge: 'Fusión',
     modified: 'modificada',
+    statusCategory: 'Categoría del estado',
+    commentEdited: 'Comentario editado',
+    commentDeleted: 'Comentario borrado',
   },
   branches: {
     titleOf: (board) => `Ramas de ${board}`,

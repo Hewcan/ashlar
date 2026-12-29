@@ -131,6 +131,71 @@ describe('webhooks', () => {
     ]);
   });
 
+  it('records and announces edited and deleted comments', async () => {
+    const b = await setup([{ event: 'task.updated' }]);
+    const task = await b.task();
+    const path = `/tasks/${task.key}`;
+    const comment = (await admin.post(`${path}/comments`, { body: 'hola' })).body;
+    await admin.patch(`${path}/comments/${comment.id}`, { body: 'adiós' });
+    // Saving the same text changes nothing.
+    await admin.patch(`${path}/comments/${comment.id}`, { body: 'adiós' });
+    await admin.delete(`${path}/comments/${comment.id}`);
+
+    expect((await admin.get(path)).body.version).toBe(task.version + 2);
+    const history = (await admin.get(`${path}/activity`)).body;
+    expect(history.slice(0, 2)).toMatchObject([
+      { action: 'updated', changes: [{ field: 'comment', from: null, to: 'deleted' }] },
+      { action: 'updated', changes: [{ field: 'comment', from: null, to: 'edited' }] },
+    ]);
+    await flush();
+    const payloads = received.map(({ body }) => JSON.parse(body));
+    expect(payloads).toHaveLength(2);
+    for (const [to, body] of [
+      ['edited', 'adiós'],
+      ['deleted', ''],
+    ]) {
+      expect(payloads).toContainEqual(
+        expect.objectContaining({
+          type: 'task.updated',
+          changes: [{ field: 'comment', to }],
+          comment: expect.objectContaining({ id: comment.id, body }),
+        }),
+      );
+    }
+  });
+
+  it('records and announces a new category in every task of the status', async () => {
+    const b = await setup([{ event: 'task.updated' }]);
+    const task = await b.task({ status: 'Por revisar' });
+    await b.task({ status: 'En curso' });
+    const path = `/boards/${b.key}/statuses/${b.status('Por revisar')}`;
+    await admin.patch(path, { name: 'Revisado' });
+    expect(await b.deliveries()).toHaveLength(0);
+
+    expect((await admin.patch(path, { category: 'done' })).status).toBe(200);
+    const done = (await admin.get(`/tasks/${task.key}`)).body;
+    expect(done).toMatchObject({ version: task.version + 1, updatedAt: task.updatedAt });
+    expect(done.doneAt).not.toBeNull();
+    // Without a sprint, because of its new category: a second change, made by the system.
+    await admin.patch(path, { category: 'backlog' });
+    expect((await admin.get(`/tasks/${task.key}`)).body).toMatchObject({
+      version: task.version + 3,
+      doneAt: null,
+      sprint: null,
+    });
+    const history = (await admin.get(`/tasks/${task.key}/activity`)).body;
+    expect(history.slice(0, 3)).toMatchObject([
+      { actor: { type: 'system' }, changes: [{ field: 'sprint', to: null }] },
+      {
+        actor: { type: 'user' },
+        changes: [{ field: 'statusCategory', from: 'done', to: 'backlog' }],
+      },
+      { changes: [{ field: 'statusCategory', from: 'review', to: 'done' }] },
+    ]);
+    const deliveries = await b.deliveries();
+    expect(deliveries.map((d: { task: string }) => d.task)).toEqual(Array(3).fill(task.key));
+  });
+
   it('announces deleted and restored tasks, but nothing while they are in the trash', async () => {
     const events = ['task.updated', 'task.status_changed', 'task.deleted'];
     const b = await setup(events.map((event) => ({ event })));

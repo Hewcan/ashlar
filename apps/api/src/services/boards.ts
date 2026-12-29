@@ -20,7 +20,7 @@ import { agents, boards, labels, statuses, tasks } from '../db/schema.ts';
 import { type Principal, requireBoard, requireGlobal, type Scope } from '../lib/access.ts';
 import { AppError, badRequest, conflict, notFound } from '../lib/errors.ts';
 import { syncSprints } from './sprints.ts';
-import { changeStatus } from './task-changes.ts';
+import { applyChange, changeStatus } from './task-changes.ts';
 
 export type BoardRow = typeof boards.$inferSelect;
 export type StatusRow = typeof statuses.$inferSelect;
@@ -262,6 +262,7 @@ export async function createStatus(
 
 export async function updateStatus(
   db: Db,
+  principal: Principal,
   board: BoardRow,
   id: string,
   input: Partial<z.output<typeof statusCreateSchema>>,
@@ -278,10 +279,19 @@ export async function updateStatus(
         .set({ name: next.name, category: next.category, color: next.color })
         .where(eq(statuses.id, id));
       if (next.category !== status.category) {
-        await tx
-          .update(tasks)
-          .set({ doneAt: next.category === 'done' ? sql`coalesce(${tasks.doneAt}, now())` : null })
-          .where(eq(tasks.statusId, id));
+        const now = new Date();
+        for (const task of await tx.select().from(tasks).where(eq(tasks.statusId, id))) {
+          await applyChange(tx, principal, {
+            task,
+            action: 'updated',
+            // `updatedAt` stays as it was: nobody has worked on these tasks.
+            patch: {
+              doneAt: next.category === 'done' ? (task.doneAt ?? now) : null,
+              updatedAt: task.updatedAt,
+            },
+            changes: [{ field: 'statusCategory', from: status.category, to: next.category }],
+          });
+        }
         await syncSprints(tx, board.id);
       }
       return statusDto(next);
